@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+@theme {
+  --color-sable: #f3eee5;
+  --color-pierre: #231a14;
+  --color-brique: #b04a22;
+  --color-or: #8a6d1f;
+}
