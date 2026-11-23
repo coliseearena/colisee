@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 
 from colisee_engine import __version__
 from colisee_engine.connectors import Chunk, ConnectorError, Done, GenOptions, Registry
+from colisee_engine.hardware import machine_profile
+from colisee_engine.measure import measured_stream
 
 
 class RunRequest(BaseModel):
@@ -46,6 +48,11 @@ def create_app(static_dir: Path | None = None, registry: Registry | None = None)
     def version() -> dict:
         return {"name": "colisee", "version": __version__}
 
+    @app.get("/v1/machine")
+    def machine() -> dict:
+        """Profil de la machine : CPU, RAM, GPU, OS."""
+        return machine_profile()
+
     @app.get("/v1/models")
     async def models(request: Request) -> dict:
         """Moteurs configurés (en ligne ou non) et tous les modèles installés."""
@@ -63,11 +70,18 @@ def create_app(static_dir: Path | None = None, registry: Registry | None = None)
 
         async def gen() -> AsyncIterator[str]:
             try:
-                async for item in conn.stream(model, req.prompt, opts, req.system):
+                async for item in measured_stream(conn, model, req.prompt, opts, req.system):
                     if isinstance(item, Chunk):
                         yield sse("token", {"text": item.text, "kind": item.kind})
                     elif isinstance(item, Done):
-                        yield sse("done", {"model": req.model, **item.metrics.to_dict()})
+                        yield sse(
+                            "done",
+                            {
+                                "model": req.model,
+                                **item.metrics.to_dict(),
+                                "hardware": item.hardware,
+                            },
+                        )
             except (ConnectorError, OSError) as e:
                 yield sse("error", {"model": req.model, "message": str(e)})
 

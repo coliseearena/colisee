@@ -110,5 +110,16 @@ class OllamaConnector:
                 m.server_tok_s = tokens / (final["eval_duration"] / NS)
         yield Done(sw.finish(m, tokens), "".join(text), "".join(reasoning))
 
+    async def placement(self, model: str) -> dict | None:
+        """Où le modèle est chargé (GPU, partiel, CPU), d'après /api/ps."""
+        from colisee_engine.hardware import placement_from_ps
+
+        try:
+            r = await self._http.get("/api/ps", timeout=3)
+            r.raise_for_status()
+            return placement_from_ps(r.json(), model)
+        except (httpx.HTTPError, ValueError):
+            return None
+
     async def aclose(self) -> None:
         await self._http.aclose()

@@ -75,6 +75,7 @@ class Done:
     metrics: Metrics
     text: str = ""
     reasoning: str = ""
+    hardware: dict | None = None  # rempli par `measured_stream`
 
 
 @dataclass
@@ -125,6 +126,8 @@ class Connector(Protocol):
     def stream(
         self, model: str, prompt: str, opts: GenOptions | None = None, system: str | None = None
     ) -> AsyncIterator[Chunk | Done]: ...
+
+    async def placement(self, model: str) -> dict | None: ...
 
     async def aclose(self) -> None: ...
 

@@ -57,6 +57,13 @@ Clé d'API éventuelle : `COLISEE_<NOM>_KEY`. Un modèle se désigne toujours `m
 
 On compare les mesures **Colisée** ; celles du serveur servent à vérifier qu'on ne se trompe pas.
 
+### Matériel
+
+`colisee machine` affiche le profil de la machine (`--save` l'enregistre). Pendant chaque passage,
+Colisée échantillonne CPU, RAM, swap, mémoire des processus du moteur et GPU (nvidia-smi, ou sysfs
+amdgpu sans rocm-smi), et demande à Ollama où vit le modèle : `gpu`, `partiel` (déborde en RAM) ou
+`cpu`. Sans GPU dédié tout fonctionne ; un iGPU est signalé comme tel (pas de VRAM dédiée).
+
 ## Dépôt
 
 ```
@@ -74,4 +81,4 @@ python3 -m venv .venv && .venv/bin/pip install -e "engine[dev]"
 .venv/bin/colisee serve --web web/dist     # http://127.0.0.1:8098
 ```
 
-Statut : étape 2/10 (connecteurs et mesures). Licence Apache-2.0.
+Statut : étape 3/10 (capteurs matériel). Licence Apache-2.0.

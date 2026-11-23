@@ -131,5 +131,8 @@ class OpenAICompatConnector:
             m.server_tok_s = timings.get("predicted_per_second")
         yield Done(sw.finish(m, tokens), "".join(text), "".join(reasoning))
 
+    async def placement(self, model: str) -> dict | None:
+        return None  # l'API OpenAI ne dit pas où vit le modèle
+
     async def aclose(self) -> None:
         await self._http.aclose()
