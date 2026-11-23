@@ -30,6 +30,18 @@ ta machine, tu votes à l'aveugle, et Colisée te dit lequel garder pour quoi.
 
 bench-loop mesure et classe. Colisée te fait **regarder** le combat et te donne **la décision**.
 
+## Installer en une commande
+
+```bash
+docker build -t colisee .
+docker run -d --name colisee --network host -v colisee:/data colisee   # → http://127.0.0.1:8098
+```
+
+Colisée trouve tout seul l'Ollama de la machine. Pas de moteur ? `-e COLISEE_DEMO=1` ouvre le mode
+démo. Tout le reste : [docs/demarrage.md](docs/demarrage.md) · [packs](docs/packs.md) ·
+[API](docs/api.md). Chaque combat et chaque série se partagent en une image (bouton
+« Télécharger la carte »).
+
 ## Moteurs supportés (v1)
 
 Ollama, et toute API compatible OpenAI : LM Studio, llama.cpp server, vLLM.
@@ -173,4 +185,4 @@ python3 -m venv .venv && .venv/bin/pip install -e "engine[dev]"
 .venv/bin/colisee serve --web web/dist     # http://127.0.0.1:8098
 ```
 
-Statut : étape 8/10 (verdict et conseil). Licence Apache-2.0.
+Statut : étape 9/10 (carte, Docker, démo, docs). Licence Apache-2.0.

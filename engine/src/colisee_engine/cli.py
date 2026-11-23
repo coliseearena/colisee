@@ -80,6 +80,7 @@ async def _arena(fn):
     from colisee_engine.hardware import db_path
 
     reg, db = Registry.from_env(), DB(db_path())
+    await reg.locate_ollama()
     arena = Arena(reg, db)
     await arena.start(recover=False)
     try:
@@ -434,6 +435,7 @@ async def _models(as_json: bool) -> int:
 
     reg = Registry.from_env()
     try:
+        await reg.locate_ollama()
         found = await reg.discover()
     finally:
         await reg.aclose()
@@ -495,6 +497,9 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--host", default=os.environ.get("COLISEE_HOST", "127.0.0.1"))
     serve.add_argument("--port", type=int, default=int(os.environ.get("COLISEE_PORT", "8098")))
     serve.add_argument("--web", type=Path, default=os.environ.get("COLISEE_WEB_DIR"))
+    serve.add_argument(
+        "--demo", action="store_true", help="mode démo : combats pré-enregistrés, sans moteur"
+    )
     models = sub.add_parser("models", help="liste les moteurs et les modèles installés")
     models.add_argument("--json", action="store_true")
     run = sub.add_parser("run", help="fait passer un prompt à un modèle, en streaming")
@@ -555,6 +560,9 @@ def main(argv: list[str] | None = None) -> int:
     exp.add_argument("fichier")
     imp = sub.add_parser("import", help="importe les résultats d'une autre machine")
     imp.add_argument("fichier")
+    dex = sub.add_parser("demo-export", help="(dev) exporte des combats pour le mode démo")
+    dex.add_argument("ids", nargs="*", help="identifiants de combats")
+    dex.add_argument("--serie", action="append", default=[], help="identifiant de série de pack")
     sub.add_parser("version", help="affiche la version")
     args = parser.parse_args(argv)
 
@@ -567,6 +575,11 @@ def main(argv: list[str] | None = None) -> int:
         except KeyboardInterrupt:
             print("\ncombat annulé", file=sys.stderr)
             return 130
+    if args.cmd == "demo-export":
+        from colisee_engine.demo import export_demo
+
+        print(json.dumps(export_demo(_db(), args.ids, args.serie), ensure_ascii=False))
+        return 0
     if args.cmd == "conseil":
         return asyncio.run(_conseil(args.gpu))
     if args.cmd == "export":
@@ -599,6 +612,9 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_models(args.json))
     if args.cmd == "run":
         return asyncio.run(_run(args))
+
+    if args.demo:
+        os.environ["COLISEE_DEMO"] = "1"
 
     import uvicorn
 

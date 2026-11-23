@@ -44,3 +44,23 @@ jobs:
       - run: pip install -e engine
       - name: Chaque pack est valide et ses réponses de référence obtiennent 100 %
         run: for f in packs/*.yaml; do colisee pack check "$f" || exit 1; done
+
+  image:
+    runs-on: ubuntu-latest
+    # Le runner n'expose pas le socket Docker : construction avec Kaniko, sans push
+    # (image garnison-ci/kaniko:debug construite localement sur Samson).
+    container:
+      image: garnison-ci/kaniko:debug
+    defaults:
+      run:
+        shell: sh
+    steps:
+      - name: Checkout
+        run: |
+          mkdir -p ${{ gitea.workspace }}/src
+          wget -q --header "Authorization: token ${{ gitea.token }}" \
+            -O ${{ gitea.workspace }}/src.tar.gz \
+            "${{ gitea.server_url }}/api/v1/repos/${{ gitea.repository }}/archive/${{ gitea.sha }}.tar.gz"
+          tar -xzf ${{ gitea.workspace }}/src.tar.gz -C ${{ gitea.workspace }}/src --strip-components=1
+      - name: Build image Colisée
+        run: /kaniko/executor --context=${{ gitea.workspace }}/src --dockerfile=${{ gitea.workspace }}/src/Dockerfile --no-push --cleanup

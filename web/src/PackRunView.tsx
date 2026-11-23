@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { api, shortModel, type PackRun } from "./api";
+import { api, machineLine, shortModel, type PackRun } from "./api";
+import ShareCard from "./ShareCard";
 
 export default function PackRunView({ id }: { id: string }) {
   const [run, setRun] = useState<PackRun | null>(null);
   const [error, setError] = useState<string | null>(null);
+
 
   useEffect(() => {
     let stop = false;
@@ -36,6 +38,24 @@ export default function PackRunView({ id }: { id: string }) {
         <span className="font-mono text-sm text-sourd">
           {run.status === "termine" ? "série terminée" : `épreuve ${Math.min(run.done + 1, run.total)} sur ${run.total}…`}
         </span>
+        {run.status === "termine" && (
+          <span className="ml-auto">
+            <ShareCard
+              filename={`colisee-${run.pack}-${run.id}.png`}
+              build={() => ({
+                kicker: `Pack · ${run.total} épreuves`,
+                title: run.titre,
+                machine: machineLine(run.machine),
+                verdict: run.ranking[0] ? `Vainqueur : ${shortModel(run.ranking[0].model)}, ${run.ranking[0].perfect}/${run.ranking[0].graded} épreuves parfaites` : undefined,
+                podium: run.ranking.map((r) => ({
+                  name: shortModel(r.model),
+                  main: r.score == null ? "—" : `${Math.round(r.score * 100)} %`,
+                  detail: [r.arrival_avg != null ? `${r.arrival_avg.toFixed(1)} s` : null, r.tok_s_avg ? `${r.tok_s_avg} tok/s` : null].filter(Boolean).join(" · "),
+                })),
+              })}
+            />
+          </span>
+        )}
       </header>
       <div className="h-1.5 overflow-hidden rounded bg-ligne">
         <div className="h-full bg-or transition-[width] duration-500" style={{ width: `${pct}%` }} />

@@ -107,6 +107,7 @@ export interface PackRun {
   total: number;
   done: number;
   status: string;
+  machine?: MachineProfile | null;
   ranking: PackRunRow[];
   epreuves: {
     fight_id: string;
@@ -200,6 +201,24 @@ async function json<T>(r: Response): Promise<T> {
     throw new Error(body.detail ? String(body.detail) : `${r.status} ${r.statusText}`);
   }
   return r.json() as Promise<T>;
+}
+
+export interface Version {
+  version: string;
+  link: string;
+  demo: boolean;
+}
+
+let versionCache: Promise<Version> | null = null;
+export function getVersion(): Promise<Version> {
+  versionCache ??= fetch("/v1/version").then((r) => r.json() as Promise<Version>);
+  return versionCache;
+}
+
+export function machineLine(m?: MachineProfile | null): string {
+  if (!m) return "";
+  const gpu = m.dedicated_gpu ? `${gb(m.vram_total)} VRAM` : "sans GPU dédié";
+  return `${m.cpu.replace(/ with .*$/, "")} · ${gb(m.ram_total)} RAM · ${gpu}`;
 }
 
 export const api = {

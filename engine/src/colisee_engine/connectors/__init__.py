@@ -23,6 +23,14 @@ __all__ = [
     "parse_backends",
 ]
 
+# Adresses essayées pour Ollama quand rien n'est configuré : la machine elle-même, puis l'hôte
+# vu depuis un conteneur Docker (Docker Desktop, puis la passerelle du pont Linux).
+OLLAMA_CANDIDATES = [
+    "http://127.0.0.1:11434",
+    "http://host.docker.internal:11434",
+    "http://172.17.0.1:11434",
+]
+
 # Moteurs essayés automatiquement quand rien n'est configuré (ports par défaut).
 DEFAULT_PROBES = [
     ("ollama", "ollama", "http://127.0.0.1:11434"),
@@ -53,20 +61,39 @@ def make(name: str, kind: str, url: str) -> Connector:
 class Registry:
     """Les moteurs connus. `discover()` garde ceux qui répondent et liste leurs modèles."""
 
-    def __init__(self, connectors: list[Connector]) -> None:
+    def __init__(self, connectors: list[Connector], autodetect: bool = False) -> None:
         self.connectors = {c.name: c for c in connectors}
+        self.autodetect = autodetect
+
+    async def locate_ollama(self) -> str | None:
+        """Sans configuration explicite : trouve l'Ollama joignable parmi les adresses usuelles."""
+        current = self.connectors.get("ollama")
+        if not self.autodetect or current is None or await current.ping():
+            return current.base_url if current else None
+        for url in OLLAMA_CANDIDATES:
+            if url == current.base_url:
+                continue
+            cand = OllamaConnector(url, name="ollama")
+            if await cand.ping():
+                await current.aclose()
+                self.connectors["ollama"] = cand
+                return url
+            await cand.aclose()
+        return None
 
     @classmethod
     def from_env(cls) -> Registry:
+        if os.environ.get("COLISEE_DEMO") == "1":
+            return cls([])  # mode démo : aucun moteur, combats pré-enregistrés
         spec = os.environ.get("COLISEE_BACKENDS")
         if spec:
-            entries = parse_backends(spec)
-        else:
-            entries = list(DEFAULT_PROBES)
-            if host := os.environ.get("OLLAMA_HOST"):
-                url = host if host.startswith("http") else f"http://{host}"
-                entries[0] = ("ollama", "ollama", url)
-        return cls([make(*e) for e in entries])
+            return cls([make(*e) for e in parse_backends(spec)])
+        entries = list(DEFAULT_PROBES)
+        host = os.environ.get("OLLAMA_HOST")
+        if host:
+            url = host if host.startswith("http") else f"http://{host}"
+            entries[0] = ("ollama", "ollama", url)
+        return cls([make(*e) for e in entries], autodetect=not host)
 
     def get(self, name: str) -> Connector:
         try:

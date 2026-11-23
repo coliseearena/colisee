@@ -12,6 +12,8 @@ import {
   type TimelineItem,
 } from "./api";
 import { laneAt, raceDuration, winner, type Lane } from "./race";
+import ShareCard from "./ShareCard";
+import { machineLine } from "./api";
 
 type View = "live" | "replay";
 const SPEEDS = [1, 2, 4, 8];
@@ -274,9 +276,12 @@ export default function Arena({ id, initialSpeed = 1, initialAlign = false }: {
           <a href="#/classement" className="text-brique underline-offset-2 hover:underline">
             voir le classement
           </a>
+          <span className="ml-auto">
+            <ShareCard build={() => fightCard(fight)} filename={`colisee-${fight.id}.png`} />
+          </span>
           <button
             type="button"
-            className="ml-auto text-sourd underline-offset-2 hover:underline"
+            className="text-sourd underline-offset-2 hover:underline"
             onClick={() => api.unvote(fight.id).then(() => setFight((f) => (f ? { ...f, vote: null, reveal: [] } : f)))}
           >
             {delegated ? "voter moi-même" : "annuler mon vote"}
@@ -664,4 +669,42 @@ function VerdictPanel({ fight }: { fight: Fight }) {
       )}
     </div>
   );
+}
+
+/** Données de la carte d'un combat : classement du choix de Colisée (score, puis arrivée). */
+function fightCard(f: Fight) {
+  const v = f.verdict;
+  const done = f.entries.filter((e) => e.status === "termine");
+  const arrival = (slot: string) => v?.scores?.[slot] ?? done.find((e) => e.slot === slot)?.metrics?.gen_s ?? 0;
+  const points = (slot: string) => v?.points?.[slot];
+  const sorted = [...done].sort((a, b) => (points(b.slot) ?? 0) - (points(a.slot) ?? 0) || arrival(a.slot) - arrival(b.slot));
+  const name = (e: Entry) => shortModel(e.model);
+  const vote = f.vote;
+  let verdict: string | undefined;
+  if (vote && vote.outcome === "gagnant") {
+    verdict = `Mon vote : ${name(f.entries.find((e) => e.slot === vote.winner_slot)!)}`;
+  } else if (v?.outcome === "gagnant" && v.winner_slot) {
+    verdict = `Choix de Colisée : ${name(f.entries.find((e) => e.slot === v.winner_slot)!)}${v.points ? " (meilleur score)" : " (le plus rapide)"}`;
+  }
+  return {
+    kicker: f.epreuve ? `Épreuve ${f.epreuve}` : "Combat",
+    title: f.prompt,
+    verdict,
+    machine: machineLine(f.machine),
+    podium: sorted.map((e) => {
+      const p = points(e.slot);
+      const mem = e.hardware?.placement?.size ?? e.hardware?.engine_rss_peak;
+      return {
+        name: name(e),
+        main: p != null ? `${Math.round(p * 100)} %` : `${arrival(e.slot).toFixed(1)} s`,
+        detail: [
+          p != null ? `${arrival(e.slot).toFixed(1)} s` : null,
+          e.metrics?.tok_s ? `${e.metrics.tok_s.toFixed(1)} tok/s` : null,
+          mem ? gb(mem) : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      };
+    }),
+  };
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, CATEGORIES, gb, shortModel, type FightSummary, type ModelInfo, type PackRun, type PackSummary } from "./api";
+import { api, CATEGORIES, gb, getVersion, shortModel, type FightSummary, type ModelInfo, type PackRun, type PackSummary } from "./api";
 
 const STATUS: Record<string, string> = {
   termine: "terminé",
@@ -22,6 +22,7 @@ export default function Home({ go }: { go: (hash: string) => void }) {
   const [recent, setRecent] = useState<FightSummary[]>([]);
   const [packs, setPacks] = useState<PackSummary[]>([]);
   const [runs, setRuns] = useState<PackRun[]>([]);
+  const [demo, setDemo] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -30,6 +31,7 @@ export default function Home({ go }: { go: (hash: string) => void }) {
     api.fights().then(setRecent).catch(() => {});
     api.packs().then((d) => setPacks(d.packs)).catch(() => {});
     api.packRuns().then(setRuns).catch(() => {});
+    getVersion().then((v) => setDemo(v.demo)).catch(() => {});
   }, []);
 
   const toggle = (ref: string) =>
@@ -81,7 +83,18 @@ export default function Home({ go }: { go: (hash: string) => void }) {
         </a>
       </header>
 
-      <section className="rounded-lg border border-ligne bg-carte p-5 flex flex-col gap-5">
+      {demo && (
+        <section className="rounded-lg border border-or bg-or/10 p-5">
+          <p className="font-semibold text-or">Mode démo</p>
+          <p className="mt-1 text-sm">
+            Combats réellement enregistrés sur un Ryzen 7 6800H (32 Go, sans GPU dédié) avec quatre modèles locaux. Rejoue les courses,
+            vote à l'aveugle, ouvre le Conseil et télécharge une carte. Pour faire combattre tes propres modèles, installe Colisée à côté
+            d'Ollama : <code className="font-mono">docker run --network host colisee</code>.
+          </p>
+        </section>
+      )}
+
+      <section className={`rounded-lg border border-ligne bg-carte p-5 flex flex-col gap-5 ${demo ? "hidden" : ""}`}>
         <h2 className="font-mono text-xs uppercase tracking-widest text-sourd">Nouveau combat</h2>
         <div>
           <p className="mb-2 text-sm text-sourd">Combattants : 2 à 4 ({picked.length}/4)</p>
@@ -171,7 +184,7 @@ export default function Home({ go }: { go: (hash: string) => void }) {
         {error && <p className="text-sm text-red-400">{error}</p>}
       </section>
 
-      <section className="flex flex-col gap-3">
+      <section className={`flex flex-col gap-3 ${demo ? "hidden" : ""}`}>
         <h2 className="font-mono text-xs uppercase tracking-widest text-sourd">
           Packs d'épreuves — notés automatiquement, sans modèle juge
         </h2>

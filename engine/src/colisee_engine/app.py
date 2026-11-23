@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -138,8 +139,11 @@ def pack_run_report(db: DB, rid: str) -> dict | None:
         )
     ranking.sort(key=lambda r: (-(r["score"] or 0), r["arrival_avg"] or 1e9))
     done = sum(f["status"] in ("termine", "erreur", "annule", "interrompu") for f in fights)
+    mid = next((f["machine_id"] for f in fights if f.get("machine_id")), None)
+    machine = (db.get_machine(mid) or {}).get("profile") if mid else None
     return {
         **run,
+        "machine": machine,
         "total": len(fights),
         "done": done,
         "status": "termine" if fights and done == len(fights) else "en_cours",
@@ -180,7 +184,15 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.registry = registry or Registry.from_env()
-        app.state.db = db or DB(db_path())
+        await app.state.registry.locate_ollama()
+        if db is not None:
+            app.state.db = db
+        elif os.environ.get("COLISEE_DEMO") == "1":
+            from colisee_engine.demo import demo_db
+
+            app.state.db = demo_db()
+        else:
+            app.state.db = DB(db_path())
         app.state.arena = Arena(app.state.registry, app.state.db, sampler_factory)
         await app.state.arena.start()
         yield
@@ -195,7 +207,12 @@ def create_app(
 
     @app.get("/v1/version")
     def version() -> dict:
-        return {"name": "colisee", "version": __version__}
+        return {
+            "name": "colisee",
+            "version": __version__,
+            "link": os.environ.get("COLISEE_LINK", ""),  # lien du projet sur les cartes
+            "demo": os.environ.get("COLISEE_DEMO") == "1",
+        }
 
     @app.get("/v1/machine")
     def machine() -> dict:
