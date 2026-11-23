@@ -64,6 +64,30 @@ Colisée échantillonne CPU, RAM, swap, mémoire des processus du moteur et GPU 
 amdgpu sans rocm-smi), et demande à Ollama où vit le modèle : `gpu`, `partiel` (déborde en RAM) ou
 `cpu`. Sans GPU dédié tout fonctionne ; un iGPU est signalé comme tel (pas de VRAM dédiée).
 
+## Combats
+
+```bash
+colisee fight -m ollama/ministral-3:3b -m ollama/qwen3.5:4b -m ollama/granite4:7b-a1b-h \
+  --no-think "Écris une fonction Python est_palindrome(s). Code seul."
+colisee fights                 # derniers combats
+colisee show <id>              # tableau (ou --json)
+colisee compare <id1> <id2>    # mêmes réponses ? (reproductibilité)
+colisee resume <id>            # reprend un combat annulé ou interrompu
+```
+
+- **Mêmes paramètres pour tous** : température 0, seed 42, 512 tokens max par défaut.
+- **Mode** `auto` : parallèle si GPU dédié + les modèles tiennent en mémoire + limite
+  `OLLAMA_MAX_LOADED_MODELS` respectée ; sinon **relais** (un modèle après l'autre). Sur CPU seul,
+  le parallèle effondre le débit (mesuré sur Ryzen 6800H : de 15-35 à 0,4-1,6 tok/s) : `auto` le
+  refuse, `--mode parallele` le force.
+- **File, annulation, reprise** : un combat à la fois ; Ctrl+C annule ; la reprise ne rejoue que
+  les participants non terminés.
+- **Stockage** : SQLite (`~/.local/share/colisee/colisee.db`, ou `COLISEE_DB`), avec la timeline
+  des tokens (pour rejouer la course) et le profil de la machine.
+
+API : `POST /v1/fights`, `GET /v1/fights[/{id}]`, `GET /v1/fights/{id}/events` (SSE),
+`POST /v1/fights/{id}/cancel|resume`, `GET /v1/fights/{a}/compare/{b}`.
+
 ## Dépôt
 
 ```
@@ -81,4 +105,4 @@ python3 -m venv .venv && .venv/bin/pip install -e "engine[dev]"
 .venv/bin/colisee serve --web web/dist     # http://127.0.0.1:8098
 ```
 
-Statut : étape 3/10 (capteurs matériel). Licence Apache-2.0.
+Statut : étape 4/10 (moteur de combat). Licence Apache-2.0.

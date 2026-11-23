@@ -212,6 +212,10 @@ def data_dir() -> Path:
     return Path(base)
 
 
+def db_path() -> Path:
+    return Path(os.environ.get("COLISEE_DB") or data_dir() / "colisee.db")
+
+
 def save_profile(profile: dict | None = None) -> Path:
     profile = profile or machine_profile()
     path = data_dir() / "machine.json"

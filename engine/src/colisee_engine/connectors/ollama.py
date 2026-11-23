@@ -75,6 +75,8 @@ class OllamaConnector:
         body = {"model": model, "messages": build_messages(prompt, system), "stream": True}
         if options:
             body["options"] = options
+        if opts.think is not None:
+            body["think"] = opts.think
 
         sw, text, reasoning, final = Stopwatch(), [], [], None
         async with self._http.stream("POST", "/api/chat", json=body) as r:
@@ -109,6 +111,15 @@ class OllamaConnector:
             if final.get("eval_duration") and tokens:
                 m.server_tok_s = tokens / (final["eval_duration"] / NS)
         yield Done(sw.finish(m, tokens), "".join(text), "".join(reasoning))
+
+    async def loaded_bytes(self) -> int:
+        """Mémoire des modèles chargés : Ollama la libère s'il doit en charger d'autres."""
+        try:
+            r = await self._http.get("/api/ps", timeout=3)
+            r.raise_for_status()
+            return sum(m.get("size") or 0 for m in r.json().get("models", []))
+        except (httpx.HTTPError, ValueError):
+            return 0
 
     async def placement(self, model: str) -> dict | None:
         """Où le modèle est chargé (GPU, partiel, CPU), d'après /api/ps."""

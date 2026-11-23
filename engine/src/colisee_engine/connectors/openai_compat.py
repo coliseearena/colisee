@@ -91,6 +91,10 @@ class OpenAICompatConnector:
             },
         }
 
+        if opts.think is False:
+            # Compris par llama.cpp server et vLLM (gabarits Qwen, etc.) ; ignoré ailleurs.
+            body["chat_template_kwargs"] = {"enable_thinking": False}
+            body["reasoning_effort"] = "none"
         sw, text, reasoning = Stopwatch(), [], []
         usage, timings, finish = None, None, None
         async with self._http.stream("POST", "/chat/completions", json=body) as r:

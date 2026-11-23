@@ -56,6 +56,163 @@ def _machine(save: bool) -> int:
     return 0
 
 
+def _table(f: dict) -> str:
+    lines = [
+        f"combat {f['id']} · {f['status']} · mode {f.get('mode') or '—'}"
+        + (f" ({f['mode_reason']})" if f.get("mode_reason") else ""),
+        f"{'':2} {'modèle':<28} {'statut':<9} {'tokens':>6} {'1er tok':>8} {'tok/s':>6} "
+        f"{'fin':<7} empreinte",
+    ]
+    for e in f["entries"]:
+        m = e.get("metrics") or {}
+        lines.append(
+            f"{e['slot']:2} {e['model']:<28} {e['status']:<9} {m.get('tokens', '—'):>6} "
+            f"{_fmt(m.get('ttft_s'), 's'):>8} {_fmt(m.get('tok_s'), '', 1):>6} "
+            f"{(m.get('finish_reason') or '—'):<7} {e.get('text_hash') or e.get('error') or '—'}"
+        )
+    return "\n".join(lines)
+
+
+async def _arena(fn):
+    from colisee_engine.connectors import Registry
+    from colisee_engine.db import DB
+    from colisee_engine.fight import Arena
+    from colisee_engine.hardware import db_path
+
+    reg, db = Registry.from_env(), DB(db_path())
+    arena = Arena(reg, db)
+    await arena.start(recover=False)
+    try:
+        return await fn(arena, db)
+    finally:
+        await arena.stop()
+        await reg.aclose()
+        db.close()
+
+
+async def _follow(arena, fid: str) -> int:
+    """Avancement (tokens par participant), rafraîchi 4×/s au plus, puis tableau final.
+
+    Hors terminal (pipe, fichier), une ligne par participant terminé seulement. Ctrl+C annule.
+    """
+    import time
+
+    q = arena.subscribe(fid)
+    counts: dict[str, int] = {}
+    tty, last = sys.stderr.isatty(), 0.0
+    try:
+        while True:
+            ev = await q.get()
+            if ev is None:
+                break
+            kind = ev["event"]
+            if kind == "fight.status" and ev.get("mode"):
+                print(f"mode {ev['mode']} : {ev['reason']}", file=sys.stderr)
+            elif kind == "token":
+                counts[ev["slot"]] = counts.get(ev["slot"], 0) + 1
+                if tty and time.monotonic() - last > 0.25:
+                    last = time.monotonic()
+                    bar = "  ".join(f"{s}:{n:>4}" for s, n in sorted(counts.items()))
+                    sys.stderr.write(f"\r{bar}")
+                    sys.stderr.flush()
+            elif kind == "entry.done":
+                m = ev["metrics"]
+                end = "\n" if not tty else ""
+                sys.stderr.write(
+                    f"{chr(13) if tty else ''}{ev['slot']} terminé : {m['tokens']} tokens, "
+                    f"{_fmt(m.get('tok_s'), 'tok/s', 1)}{' ' * 20 if tty else ''}{end}"
+                )
+                if tty:
+                    sys.stderr.write("\n")
+            elif kind == "entry.error":
+                print(f"\n{ev['slot']} en erreur : {ev['error']}", file=sys.stderr)
+    except asyncio.CancelledError:
+        await arena.cancel(fid)
+        raise
+    finally:
+        arena.unsubscribe(fid, q)
+    f = arena.db.get_fight(fid)
+    print(_table(f))
+    return 0 if f["status"] == "termine" else 1
+
+
+async def _fight(a: argparse.Namespace) -> int:
+    from colisee_engine.fight import FightSpec
+
+    spec = FightSpec(
+        models=a.model,
+        prompt=a.prompt,
+        system=a.system,
+        temperature=a.temperature,
+        seed=a.seed,
+        max_tokens=a.max_tokens,
+        mode=a.mode,
+        think=False if a.no_think else None,
+    )
+
+    async def go(arena, db):
+        try:
+            fid = arena.submit(spec)
+        except ValueError as e:
+            print(f"erreur : {e}", file=sys.stderr)
+            return 2
+        return await _follow(arena, fid)
+
+    return await _arena(go)
+
+
+async def _resume(fid: str) -> int:
+    async def go(arena, db):
+        if not arena.resume(fid):
+            print("rien à reprendre (combat inconnu, en cours ou déjà terminé)", file=sys.stderr)
+            return 1
+        return await _follow(arena, fid)
+
+    return await _arena(go)
+
+
+def _db():
+    from colisee_engine.db import DB
+    from colisee_engine.hardware import db_path
+
+    return DB(db_path())
+
+
+def _fights(limit: int) -> int:
+    for f in _db().list_fights(limit):
+        prompt = f["prompt"].replace("\n", " ")[:40]
+        print(f"{f['id']}  {f['status']:<10} {f.get('mode') or '—':<9} {f['models']}  « {prompt} »")
+    return 0
+
+
+def _show(fid: str, as_json: bool) -> int:
+    f = _db().get_fight(fid)
+    if f is None:
+        print(f"combat inconnu : {fid}", file=sys.stderr)
+        return 1
+    print(json.dumps(f, ensure_ascii=False, indent=2) if as_json else _table(f))
+    return 0
+
+
+def _compare(a: str, b: str) -> int:
+    from colisee_engine.fight import compare
+
+    db = _db()
+    fa, fb = db.get_fight(a), db.get_fight(b)
+    if not fa or not fb:
+        print("combat inconnu", file=sys.stderr)
+        return 1
+    rows = compare(fa, fb)
+    for r in rows:
+        print(
+            f"{'identique' if r['identical'] else 'DIFFÉRENT':<10} {r['model']:<28}"
+            f" {r['a']} {r['b']}"
+        )
+    same = all(r["identical"] for r in rows)
+    print("→ combats identiques" if same else "→ les combats diffèrent")
+    return 0 if same else 1
+
+
 async def _models(as_json: bool) -> int:
     from colisee_engine.connectors import Registry
 
@@ -136,12 +293,47 @@ def main(argv: list[str] | None = None) -> int:
     machine.add_argument(
         "--save", action="store_true", help="l'enregistre dans le dossier de données"
     )
+    fight = sub.add_parser("fight", help="fait s'affronter 2 à 4 modèles sur un même prompt")
+    fight.add_argument("-m", "--model", action="append", required=True, help="répéter 2 à 4 fois")
+    fight.add_argument("prompt")
+    fight.add_argument("--system")
+    fight.add_argument("--mode", default="auto", choices=["auto", "parallele", "relais"])
+    fight.add_argument("--temperature", type=float, help="défaut 0")
+    fight.add_argument("--seed", type=int, help="défaut 42")
+    fight.add_argument("--max-tokens", type=int, help="défaut 512")
+    fight.add_argument(
+        "--no-think", action="store_true", help="désactive la réflexion (modèles qui pensent)"
+    )
+    fights = sub.add_parser("fights", help="derniers combats")
+    fights.add_argument("-n", type=int, default=20)
+    show = sub.add_parser("show", help="détail d'un combat")
+    show.add_argument("id")
+    show.add_argument("--json", action="store_true")
+    resume = sub.add_parser("resume", help="reprend un combat annulé ou interrompu")
+    resume.add_argument("id")
+    cmp_ = sub.add_parser("compare", help="vérifie que deux combats ont donné les mêmes réponses")
+    cmp_.add_argument("a")
+    cmp_.add_argument("b")
     sub.add_parser("version", help="affiche la version")
     args = parser.parse_args(argv)
 
     if args.cmd == "version":
         print(f"colisee {__version__}")
         return 0
+    if args.cmd == "fight":
+        try:
+            return asyncio.run(_fight(args))
+        except KeyboardInterrupt:
+            print("\ncombat annulé", file=sys.stderr)
+            return 130
+    if args.cmd == "resume":
+        return asyncio.run(_resume(args.id))
+    if args.cmd == "fights":
+        return _fights(args.n)
+    if args.cmd == "show":
+        return _show(args.id, args.json)
+    if args.cmd == "compare":
+        return _compare(args.a, args.b)
     if args.cmd == "machine":
         return _machine(args.save)
     if args.cmd == "models":

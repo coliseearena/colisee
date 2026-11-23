@@ -1,0 +1,171 @@
+"""Stockage SQLite des combats, de leurs participants et des profils machine."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import time
+import uuid
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS machines (
+    id TEXT PRIMARY KEY,
+    profile TEXT NOT NULL,
+    first_seen REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS fights (
+    id TEXT PRIMARY KEY,
+    prompt TEXT NOT NULL,
+    system TEXT,
+    options TEXT NOT NULL,
+    mode_requested TEXT NOT NULL,
+    mode TEXT,
+    mode_reason TEXT,
+    status TEXT NOT NULL,
+    error TEXT,
+    machine_id TEXT REFERENCES machines(id),
+    created_at REAL NOT NULL,
+    started_at REAL,
+    finished_at REAL
+);
+CREATE TABLE IF NOT EXISTS entries (
+    fight_id TEXT NOT NULL REFERENCES fights(id) ON DELETE CASCADE,
+    slot TEXT NOT NULL,
+    model TEXT NOT NULL,
+    status TEXT NOT NULL,
+    text TEXT,
+    reasoning TEXT,
+    text_hash TEXT,
+    metrics TEXT,
+    hardware TEXT,
+    timeline TEXT,
+    error TEXT,
+    started_at REAL,
+    finished_at REAL,
+    PRIMARY KEY (fight_id, slot)
+);
+CREATE INDEX IF NOT EXISTS fights_created ON fights(created_at DESC);
+"""
+
+JSON_COLS = {"options", "metrics", "hardware", "timeline", "profile"}
+
+# Statuts d'un combat : en_attente → en_cours → termine | annule | erreur | interrompu
+# Statuts d'un participant : en_attente → en_cours → termine | annule | erreur
+FINAL = {"termine", "annule", "erreur", "interrompu"}
+
+
+def _row(r: sqlite3.Row | None) -> dict | None:
+    if r is None:
+        return None
+    d = dict(r)
+    for k in JSON_COLS & d.keys():
+        if d[k] is not None:
+            d[k] = json.loads(d[k])
+    return d
+
+
+class DB:
+    def __init__(self, path: Path | str) -> None:
+        self.path = str(path)
+        if self.path != ":memory:":
+            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        self._c = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
+        self._c.row_factory = sqlite3.Row
+        self._lock = threading.Lock()
+        with self._lock:
+            self._c.execute("PRAGMA journal_mode=WAL")
+            self._c.execute("PRAGMA foreign_keys=ON")
+            self._c.executescript(SCHEMA)
+
+    def _x(self, sql: str, args: tuple = ()) -> sqlite3.Cursor:
+        with self._lock:
+            return self._c.execute(sql, args)
+
+    def close(self) -> None:
+        self._c.close()
+
+    # --- machines
+    def upsert_machine(self, profile: dict) -> str:
+        self._x(
+            "INSERT INTO machines(id, profile, first_seen) VALUES (?,?,?) "
+            "ON CONFLICT(id) DO UPDATE SET profile=excluded.profile",
+            (profile["id"], json.dumps(profile, ensure_ascii=False), time.time()),
+        )
+        return profile["id"]
+
+    def get_machine(self, mid: str) -> dict | None:
+        return _row(self._x("SELECT * FROM machines WHERE id=?", (mid,)).fetchone())
+
+    # --- combats
+    def create_fight(
+        self, prompt: str, system: str | None, options: dict, models: list[str], mode: str
+    ) -> str:
+        fid = uuid.uuid4().hex[:12]
+        now = time.time()
+        with self._lock:
+            self._c.execute("BEGIN")
+            self._c.execute(
+                "INSERT INTO fights(id, prompt, system, options, mode_requested, status,"
+                " created_at) VALUES (?,?,?,?,?, 'en_attente', ?)",
+                (fid, prompt, system, json.dumps(options), mode, now),
+            )
+            for i, m in enumerate(models):
+                self._c.execute(
+                    "INSERT INTO entries(fight_id, slot, model, status)"
+                    " VALUES (?,?,?, 'en_attente')",
+                    (fid, "ABCD"[i], m),
+                )
+            self._c.execute("COMMIT")
+        return fid
+
+    def update_fight(self, fid: str, **cols) -> None:
+        sets = ", ".join(f"{k}=?" for k in cols)
+        self._x(f"UPDATE fights SET {sets} WHERE id=?", (*cols.values(), fid))
+
+    def update_entry(self, fid: str, slot: str, **cols) -> None:
+        vals = [json.dumps(v, ensure_ascii=False) if k in JSON_COLS else v for k, v in cols.items()]
+        sets = ", ".join(f"{k}=?" for k in cols)
+        self._x(f"UPDATE entries SET {sets} WHERE fight_id=? AND slot=?", (*vals, fid, slot))
+
+    def get_fight(self, fid: str, timeline: bool = False) -> dict | None:
+        f = _row(self._x("SELECT * FROM fights WHERE id=?", (fid,)).fetchone())
+        if f is None:
+            return None
+        cols = "*" if timeline else "fight_id, slot, model, status, text, reasoning, text_hash,"
+        cols += "" if timeline else " metrics, hardware, error, started_at, finished_at"
+        f["entries"] = [
+            _row(r)
+            for r in self._x(
+                f"SELECT {cols} FROM entries WHERE fight_id=? ORDER BY slot", (fid,)
+            ).fetchall()
+        ]
+        return f
+
+    def list_fights(self, limit: int = 20) -> list[dict]:
+        rows = self._x(
+            "SELECT f.id, f.prompt, f.status, f.mode, f.created_at, "
+            "group_concat(e.model, ' · ') AS models FROM fights f "
+            "JOIN entries e ON e.fight_id=f.id GROUP BY f.id ORDER BY f.created_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def fights_with_status(self, *statuses: str) -> list[str]:
+        q = ",".join("?" * len(statuses))
+        rows = self._x(
+            f"SELECT id FROM fights WHERE status IN ({q}) ORDER BY created_at", statuses
+        ).fetchall()
+        return [r["id"] for r in rows]
+
+    def mark_interrupted(self) -> list[str]:
+        """Au démarrage : ce qui tournait quand le processus s'est arrêté devient « interrompu »."""
+        ids = self.fights_with_status("en_cours")
+        for fid in ids:
+            self.update_fight(fid, status="interrompu")
+            self._x(
+                "UPDATE entries SET status='en_attente' WHERE fight_id=? AND status='en_cours'",
+                (fid,),
+            )
+        return ids

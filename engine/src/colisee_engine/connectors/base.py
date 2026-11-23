@@ -39,6 +39,7 @@ class GenOptions:
     temperature: float | None = None
     seed: int | None = None
     max_tokens: int | None = None
+    think: bool | None = None  # None = comportement par défaut du modèle
 
 
 @dataclass(frozen=True)
