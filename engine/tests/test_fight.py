@@ -31,7 +31,9 @@ class FakeConn:
         return True
 
     async def list_models(self):
-        return [ModelInfo(self.name, n, size_bytes=2 * GB) for n in ("a", "b", "c", "d", "big")]
+        return [
+            ModelInfo(self.name, n, size_bytes=50 * 1024**2) for n in ("a", "b", "c", "d", "big")
+        ]
 
     async def stream(self, model, prompt, opts=None, system=None):
         self.calls.append(model)

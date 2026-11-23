@@ -5,17 +5,18 @@ const OUTCOME: Record<string, string> = { egalite: "égalité", tous_mauvais: "t
 
 export default function Ranking() {
   const [cat, setCat] = useState("tous");
+  const [source, setSource] = useState<"auto" | "votes">("auto");
   const [rows, setRows] = useState<RankRow[] | null>(null);
   const [duels, setDuels] = useState<Duel[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setRows(null);
-    api.elo(cat).then((d) => setRows(d.ranking)).catch((e) => setError(String(e.message ?? e)));
-  }, [cat]);
+    api.elo(cat, source).then((d) => setRows(d.ranking)).catch((e) => setError(String(e.message ?? e)));
+  }, [cat, source]);
   useEffect(() => {
-    api.duels().then(setDuels).catch(() => {});
-  }, []);
+    api.duels(source).then(setDuels).catch(() => {});
+  }, [source]);
 
   const tabs = [{ id: "tous", label: "Tous" }, ...CATEGORIES];
   const shown = duels.filter((d) => cat === "tous" || d.category === cat);
@@ -28,11 +29,32 @@ export default function Ranking() {
         <a href="#/" className="text-2xl font-black tracking-tight">
           Colisée
         </a>
-        <h1 className="text-xl font-bold text-or">Ton classement</h1>
+        <h1 className="text-xl font-bold text-or">Classements</h1>
+        <div className="ml-auto flex overflow-hidden rounded-md border border-ligne" role="tablist">
+          {(
+            [
+              ["auto", "Classement Colisée"],
+              ["votes", "Mon classement"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={source === id}
+              onClick={() => setSource(id)}
+              className={`px-4 py-2 text-sm font-semibold ${source === id ? "bg-brique text-fond" : "text-sourd hover:text-encre"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <p className="w-full text-sm text-sourd">
-          ELO personnel, calculé uniquement à partir de tes votes à l'aveugle (départ 1000, K = 32).
-          « Attendu » classe les modèles par taille : l'écart dit où ton usage contredit l'idée que
-          « plus gros = meilleur ».
+          {source === "auto"
+            ? "Calculé à partir des verdicts du juge de Colisée : après chaque combat, un modèle local note les réponses à l'aveugle. Pratique quand tu ne votes pas, mais un juge LLM reste moins fiable qu'un test."
+            : "Calculé uniquement à partir de tes votes à l'aveugle. C'est ton avis, sur tes tâches."}{" "}
+          ELO : départ 1000, K = 32. « Attendu » classe les modèles par taille : l'écart dit où
+          l'usage contredit « plus gros = meilleur ».
         </p>
       </header>
 
@@ -55,8 +77,9 @@ export default function Ranking() {
       {error && <p className="text-red-400">{error}</p>}
       {rows && rows.length === 0 && (
         <p className="rounded-lg border border-ligne bg-carte p-5 text-sourd">
-          Pas encore de vote dans cette catégorie. Lance un combat, regarde la course, et vote pour
-          la meilleure réponse sans connaître les noms.
+          {source === "auto"
+            ? "Pas encore de verdict du juge dans cette catégorie : il note chaque combat terminé, quelques instants après la course."
+            : "Pas encore de vote dans cette catégorie. Lance un combat, regarde la course, et vote pour la meilleure réponse sans connaître les noms."}
         </p>
       )}
       {rows && rows.length > 0 && (
@@ -112,7 +135,9 @@ export default function Ranking() {
       )}
 
       <section className="flex flex-col gap-2">
-        <h2 className="font-mono text-xs uppercase tracking-widest text-sourd">Historique des duels ({shown.length})</h2>
+        <h2 className="font-mono text-xs uppercase tracking-widest text-sourd">
+          {source === "auto" ? "Verdicts du juge" : "Tes votes"} ({shown.length})
+        </h2>
         {shown.map((d) => (
           <a
             key={d.fight_id}

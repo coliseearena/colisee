@@ -85,8 +85,8 @@ def test_vote_api_reveal_elo_duels_and_unvote():
         assert f["vote"]["winner_slot"] == "B" and len(f["reveal"]) == 3
         # revoter remplace le vote précédent
         c.post(f"/v1/fights/{fid}/vote", json={"outcome": "egalite", "category": "resume"})
-        assert c.get("/v1/elo?category=code").json()["ranking"] == []
-        ranking = c.get("/v1/elo?category=resume").json()["ranking"]
+        assert c.get("/v1/elo?category=code&source=votes").json()["ranking"] == []
+        ranking = c.get("/v1/elo?category=resume&source=votes").json()["ranking"]
         assert {row["elo"] for row in ranking} == {1000}
         duels = c.get("/v1/duels").json()
         assert len(duels) == 1 and duels[0]["outcome"] == "egalite"

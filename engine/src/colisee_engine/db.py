@@ -55,13 +55,26 @@ CREATE TABLE IF NOT EXISTS votes (
     category TEXT NOT NULL,
     created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS verdicts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fight_id TEXT NOT NULL UNIQUE REFERENCES fights(id) ON DELETE CASCADE,
+    status TEXT NOT NULL,
+    judge TEXT,
+    outcome TEXT,
+    winner_slot TEXT,
+    scores TEXT,
+    reason TEXT,
+    conflict INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    created_at REAL NOT NULL
+);
 """
 
 MIGRATIONS = [
     "ALTER TABLE fights ADD COLUMN category TEXT NOT NULL DEFAULT 'general'",
 ]
 
-JSON_COLS = {"options", "metrics", "hardware", "timeline", "profile"}
+JSON_COLS = {"options", "metrics", "hardware", "timeline", "profile", "scores"}
 
 # Statuts d'un combat : en_attente → en_cours → termine | annule | erreur | interrompu
 # Statuts d'un participant : en_attente → en_cours → termine | annule | erreur
@@ -191,13 +204,52 @@ class DB:
     def get_vote(self, fid: str) -> dict | None:
         return _row(self._x("SELECT * FROM votes WHERE fight_id=?", (fid,)).fetchone())
 
-    def votes(self) -> list[dict]:
-        """Votes chronologiques, avec les modèles terminés de chaque combat."""
+    # --- verdicts du juge
+    def set_verdict(self, fid: str, status: str, **cols) -> None:
+        cols = {k: (json.dumps(v) if k == "scores" else v) for k, v in cols.items()}
+        if "conflict" in cols:
+            cols["conflict"] = int(bool(cols["conflict"]))
+        names = ["fight_id", "status", "created_at", *cols]
+        vals = [fid, status, time.time(), *cols.values()]
+        updates = ", ".join(f"{k}=excluded.{k}" for k in names[1:])
+        self._x(
+            f"INSERT INTO verdicts({', '.join(names)}) VALUES ({','.join('?' * len(names))})"
+            f" ON CONFLICT(fight_id) DO UPDATE SET {updates}",
+            tuple(vals),
+        )
+
+    def get_verdict(self, fid: str) -> dict | None:
+        v = _row(self._x("SELECT * FROM verdicts WHERE fight_id=?", (fid,)).fetchone())
+        if v:
+            v["conflict"] = bool(v["conflict"])
+        return v
+
+    def fights_without_verdict(self) -> list[str]:
+        rows = self._x(
+            "SELECT f.id FROM fights f LEFT JOIN verdicts v ON v.fight_id=f.id"
+            " WHERE f.status IN ('termine','erreur') AND (v.id IS NULL OR v.status='erreur')"
+            " ORDER BY f.created_at"
+        ).fetchall()
+        return [r["id"] for r in rows]
+
+    def votes(self, source: str = "votes") -> list[dict]:
+        """Votes (ou verdicts du juge) chronologiques, avec les modèles terminés de chaque combat.
+
+        Les votes « delegue » (laisser Colisée choisir) ne comptent pas dans le classement perso.
+        """
+        if source == "auto":
+            sql = (
+                "SELECT v.id, v.fight_id, v.outcome, v.winner_slot, f.category, v.created_at,"
+                " f.prompt FROM verdicts v JOIN fights f ON f.id=v.fight_id"
+                " WHERE v.status='termine' ORDER BY f.created_at, v.id"
+            )
+        else:
+            sql = (
+                "SELECT v.*, f.prompt FROM votes v JOIN fights f ON f.id=v.fight_id"
+                " WHERE v.outcome != 'delegue' ORDER BY v.created_at, v.id"
+            )
         out = []
-        for v in self._x(
-            "SELECT v.*, f.prompt FROM votes v JOIN fights f ON f.id=v.fight_id"
-            " ORDER BY v.created_at, v.id"
-        ).fetchall():
+        for v in self._x(sql).fetchall():
             v = dict(v)
             entries = self._x(
                 "SELECT slot, model FROM entries WHERE fight_id=? AND status='termine'"

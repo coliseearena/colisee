@@ -51,8 +51,19 @@ export interface MachineProfile {
   gpus: { name: string; integrated: boolean }[];
 }
 
+export interface Verdict {
+  status: "en_attente" | "en_cours" | "termine" | "erreur";
+  judge: string | null;
+  outcome: "gagnant" | "egalite" | "tous_mauvais" | null;
+  winner_slot: string | null;
+  scores: Record<string, number> | null;
+  reason: string | null;
+  conflict: boolean;
+  error: string | null;
+}
+
 export interface Vote {
-  outcome: "gagnant" | "egalite" | "tous_mauvais";
+  outcome: "gagnant" | "egalite" | "tous_mauvais" | "delegue";
   winner_slot: string | null;
   category: string;
 }
@@ -69,6 +80,8 @@ export interface Fight {
   category: string;
   vote?: Vote | null;
   reveal?: RevealItem[];
+  verdict?: Verdict | null;
+  verdict_reveal?: RevealItem[];
   prompt: string;
   status: string;
   mode: string | null;
@@ -158,9 +171,9 @@ export const api = {
       body: JSON.stringify(body),
     }).then((r) => json<{ vote: Vote; reveal: RevealItem[] }>(r)),
   unvote: (id: string) => fetch(`/v1/fights/${id}/vote`, { method: "DELETE" }),
-  elo: (category: string) =>
-    fetch(`/v1/elo?category=${category}`).then((r) => json<{ ranking: RankRow[] }>(r)),
-  duels: () => fetch("/v1/duels?limit=50").then((r) => json<Duel[]>(r)),
+  elo: (category: string, source: string) =>
+    fetch(`/v1/elo?category=${category}&source=${source}`).then((r) => json<{ ranking: RankRow[] }>(r)),
+  duels: (source: string) => fetch(`/v1/duels?limit=50&source=${source}`).then((r) => json<Duel[]>(r)),
 };
 
 export const FINAL = new Set(["termine", "annule", "erreur", "interrompu"]);

@@ -54,15 +54,17 @@ class FightRequest(BaseModel):
 
 
 class VoteRequest(BaseModel):
-    outcome: str = Field(description="gagnant | egalite | tous_mauvais")
+    outcome: str = Field(description="gagnant | egalite | tous_mauvais | delegue")
     slot: str | None = Field(default=None, description="lettre du gagnant si outcome=gagnant")
     category: str | None = None
 
 
-def _reveal(db: DB, fid: str, category: str, done: dict[str, str]) -> dict:
-    votes = db.votes()
+def _reveal(db: DB, fid: str, category: str, done: dict[str, str], source: str = "votes") -> dict:
+    """Noms des modèles + points ELO échangés lors de ce vote (ou de ce verdict du juge)."""
+    votes = db.votes(source)
     ranking, history = compute(votes, category)
-    vote_id = db.get_vote(fid)["id"]
+    own = db.get_verdict(fid) if source == "auto" else db.get_vote(fid)
+    vote_id = own["id"] if own else None
     deltas = next((h["deltas"] for h in history if h["vote_id"] == vote_id), {})
     elo_of = {r.model: round(r.elo) for r in ranking}
     return {
@@ -161,11 +163,14 @@ def create_app(
     @app.get("/v1/fights/{fid}")
     def get_fight(fid: str, request: Request, timeline: bool = False) -> dict:
         f = _fight_or_404(request, fid, timeline)
-        f["vote"] = request.app.state.db.get_vote(fid)
-        if f["vote"]:
-            done = {e["slot"]: e["model"] for e in f["entries"] if e["status"] == "termine"}
-            cat = f["vote"]["category"]
-            f["reveal"] = _reveal(request.app.state.db, fid, cat, done)["reveal"]
+        db = request.app.state.db
+        done = {e["slot"]: e["model"] for e in f["entries"] if e["status"] == "termine"}
+        f["vote"] = db.get_vote(fid)
+        if f["vote"] and f["vote"]["outcome"] != "delegue":
+            f["reveal"] = _reveal(db, fid, f["vote"]["category"], done)["reveal"]
+        f["verdict"] = db.get_verdict(fid)
+        if f["verdict"] and f["verdict"]["status"] == "termine":
+            f["verdict_reveal"] = _reveal(db, fid, f["category"], done, "auto")["reveal"]
         if f["machine_id"]:
             f["machine"] = (request.app.state.db.get_machine(f["machine_id"]) or {}).get("profile")
         return f
@@ -221,8 +226,8 @@ def create_app(
         done = {e["slot"]: e["model"] for e in f["entries"] if e["status"] == "termine"}
         if f["status"] not in ("termine", "erreur") or len(done) < 2:
             raise HTTPException(409, "il faut un combat fini avec au moins 2 réponses")
-        if req.outcome not in OUTCOMES:
-            raise HTTPException(400, f"résultat attendu : {', '.join(OUTCOMES)}")
+        if req.outcome not in (*OUTCOMES, "delegue"):
+            raise HTTPException(400, f"résultat attendu : {', '.join(OUTCOMES)}, delegue")
         if req.outcome == "gagnant" and req.slot not in done:
             raise HTTPException(400, "le gagnant doit être un participant qui a répondu")
         category = req.category or f.get("category") or "general"
@@ -230,7 +235,17 @@ def create_app(
             raise HTTPException(400, f"catégorie attendue : {', '.join(CATEGORIES)}")
         slot = req.slot if req.outcome == "gagnant" else None
         db.set_vote(fid, req.outcome, slot, category)
+        if req.outcome == "delegue":  # pas de vote perso : on révèle le choix de Colisée
+            return {"vote": db.get_vote(fid), "reveal": []}
         return _reveal(db, fid, category, done)
+
+    @app.post("/v1/fights/{fid}/judge", status_code=202)
+    def judge(fid: str, request: Request) -> dict:
+        """(Re)fait juger un combat par le juge de Colisée."""
+        _fight_or_404(request, fid)
+        if not request.app.state.arena.judge(fid):
+            raise HTTPException(409, "il faut un combat avec au moins 2 réponses terminées")
+        return {"id": fid, "verdict": "en_attente"}
 
     @app.delete("/v1/fights/{fid}/vote")
     def unvote(fid: str, request: Request) -> dict:
@@ -238,11 +253,13 @@ def create_app(
         return {"deleted": request.app.state.db.delete_vote(fid)}
 
     @app.get("/v1/elo")
-    async def elo(request: Request, category: str = "tous") -> dict:
-        """Classement personnel (`tous` ou une catégorie), et le rang « attendu » par taille."""
+    async def elo(request: Request, category: str = "tous", source: str = "auto") -> dict:
+        """Classement `auto` (verdicts du juge de Colisée) ou `votes` (perso), par catégorie."""
         if category != "tous" and category not in CATEGORIES:
             raise HTTPException(400, f"catégorie attendue : tous, {', '.join(CATEGORIES)}")
-        ranking, _ = compute(request.app.state.db.votes(), category)
+        if source not in ("auto", "votes"):
+            raise HTTPException(400, "source attendue : auto ou votes")
+        ranking, _ = compute(request.app.state.db.votes(source), category)
         found = await request.app.state.registry.discover()
         sizes = {m["ref"]: params_billions(m.get("parameter_size")) for m in found["models"]}
         expected = size_rank({r.model: sizes.get(r.model) for r in ranking})
@@ -258,14 +275,15 @@ def create_app(
             )
         return {
             "category": category,
+            "source": source,
             "categories": [{"id": c, "label": CATEGORY_LABELS[c]} for c in CATEGORIES],
             "ranking": rows,
         }
 
     @app.get("/v1/duels")
-    def duels(request: Request, limit: int = 50) -> list[dict]:
-        """Historique des votes, du plus récent au plus ancien, avec les points échangés."""
-        votes = request.app.state.db.votes()
+    def duels(request: Request, limit: int = 50, source: str = "votes") -> list[dict]:
+        """Historique des votes (ou des verdicts du juge), du plus récent au plus ancien."""
+        votes = request.app.state.db.votes(source)
         deltas = {}
         for c in CATEGORIES:
             for h in compute(votes, c)[1]:

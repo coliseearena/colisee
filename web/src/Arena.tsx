@@ -96,6 +96,21 @@ export default function Arena({ id, initialSpeed = 1, initialAlign = false }: {
     setPlaying(true);
   }, []);
 
+  // Le juge travaille après le combat : on relit le verdict tant qu'il n'est pas rendu.
+  const verdictPending =
+    fight != null &&
+    FINAL.has(fight.status) &&
+    (!fight.verdict || fight.verdict.status === "en_attente" || fight.verdict.status === "en_cours");
+  useEffect(() => {
+    if (!verdictPending) return;
+    const t = setInterval(() => {
+      api.fight(id).then((f) =>
+        setFight((cur) => (cur ? { ...cur, verdict: f.verdict, verdict_reveal: f.verdict_reveal } : f)),
+      );
+    }, 3000);
+    return () => clearInterval(t);
+  }, [verdictPending, id]);
+
   const duration = useMemo(() => (fight ? raceDuration(fight.entries, align) : 0), [fight, align]);
 
   // Horloge : rejoue à vitesse réelle (×speed) ; en direct, rafraîchit les chronos.
@@ -148,12 +163,22 @@ export default function Arena({ id, initialSpeed = 1, initialAlign = false }: {
   const raceOver = view === "replay" && T >= duration;
   // À l'aveugle : pas de couronne avant le vote (elle influencerait le choix).
   const vote = fight.vote ?? null;
+  const verdict = fight.verdict ?? null;
   const blind = !vote;
-  const champ = vote?.outcome === "gagnant" ? vote.winner_slot : null;
+  const delegated = vote?.outcome === "delegue";
+  // Couronne : ton vote ; si tu as laissé Colisée choisir, le verdict du juge.
+  const champ = delegated
+    ? verdict?.status === "termine" && verdict.outcome === "gagnant"
+      ? verdict.winner_slot
+      : null
+    : vote?.outcome === "gagnant"
+      ? vote.winner_slot
+      : null;
   const crowned = Boolean(champ) && (view !== "replay" || raceOver || lanes.find((l) => l.slot === champ)?.finished);
   const fastest = view === "replay" ? winner(fight.entries, align) : null;
   const display = shuffledOrder(fight.id, fight.entries.length);
-  const revealOf = (slot: string) => fight.reveal?.find((r) => r.slot === slot);
+  const revealOf = (slot: string) =>
+    (delegated ? fight.verdict_reveal : fight.reveal)?.find((r) => r.slot === slot);
   const canVote = blind && FINAL.has(fight.status) && fight.entries.filter((e) => e.status === "termine").length >= 2;
   const order = [...lanes].filter((l) => l.finished).sort((a, b) => a.finishMs - b.finishMs);
   const maxRate = Math.max(20, ...fight.entries.map((e) => (e.metrics?.tok_s ?? 0) * 1.4));
@@ -223,17 +248,21 @@ export default function Arena({ id, initialSpeed = 1, initialAlign = false }: {
         <VoteBar
           fight={fight}
           positions={display.map((i, pos) => ({ slot: fight.entries[i].slot, pos: pos + 1, ok: fight.entries[i].status === "termine" }))}
+          verdict={verdict}
           onVoted={(r) => setFight((f) => (f ? { ...f, vote: r.vote, reveal: r.reveal, category: r.vote.category } : f))}
         />
       )}
+      {vote && <VerdictPanel fight={fight} />}
       {vote && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-ligne bg-carte px-4 py-3 text-sm">
           <span className="font-semibold text-or">
             {vote.outcome === "gagnant"
-              ? `Ton vote : ${shortModel(fight.entries.find((e) => e.slot === champ)?.model ?? "")}`
+              ? `Ton vote : ${shortModel(fight.entries.find((e) => e.slot === vote.winner_slot)?.model ?? "")}`
               : vote.outcome === "egalite"
                 ? "Ton vote : égalité"
-                : "Ton vote : tous mauvais"}
+                : vote.outcome === "delegue"
+                  ? "Tu as laissé Colisée choisir"
+                  : "Ton vote : tous mauvais"}
           </span>
           <span className="text-sourd">
             catégorie {CATEGORIES.find((c) => c.id === vote.category)?.label ?? vote.category}
@@ -246,7 +275,7 @@ export default function Arena({ id, initialSpeed = 1, initialAlign = false }: {
             className="ml-auto text-sourd underline-offset-2 hover:underline"
             onClick={() => api.unvote(fight.id).then(() => setFight((f) => (f ? { ...f, vote: null, reveal: [] } : f)))}
           >
-            annuler mon vote
+            {delegated ? "voter moi-même" : "annuler mon vote"}
           </button>
         </div>
       )}
@@ -509,9 +538,16 @@ function statusLabel(s: string): string {
 function VoteBar(props: {
   fight: Fight;
   positions: { slot: string; pos: number; ok: boolean }[];
+  verdict: Fight["verdict"];
   onVoted: (r: { vote: NonNullable<Fight["vote"]>; reveal: RevealItem[] }) => void;
 }) {
-  const { fight, positions, onVoted } = props;
+  const { fight, positions, verdict, onVoted } = props;
+  const ready = verdict?.status === "termine";
+  const judgeLabel = ready
+    ? "Laisser Colisée choisir"
+    : verdict?.status === "erreur"
+      ? "Juge indisponible"
+      : "Colisée délibère…";
   const [category, setCategory] = useState(fight.category || "general");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -547,6 +583,16 @@ function VoteBar(props: {
       <button type="button" disabled={busy} onClick={() => send("tous_mauvais")} className="rounded-md border border-ligne px-3 py-1.5 hover:border-sourd">
         Tous mauvais
       </button>
+      <span className="mx-1 text-sourd">ou</span>
+      <button
+        type="button"
+        disabled={busy || !ready}
+        onClick={() => send("delegue")}
+        title="Ne pas voter : le juge de Colisée a noté les réponses à l'aveugle"
+        className={`rounded-md border px-3 py-1.5 ${ready ? "border-brique text-brique hover:bg-brique/10" : "border-ligne text-sourd"} ${!ready && verdict?.status !== "erreur" ? "animate-pulse" : ""}`}
+      >
+        {judgeLabel}
+      </button>
       <label className="ml-auto flex items-center gap-2 text-sm text-sourd">
         catégorie
         <select value={category} onChange={(e) => setCategory(e.target.value)} className="rounded border border-ligne bg-fond px-2 py-1 text-encre">
@@ -559,5 +605,49 @@ function VoteBar(props: {
       </label>
       {err && <span className="w-full text-sm text-red-400">{err}</span>}
     </section>
+  );
+}
+
+function VerdictPanel({ fight }: { fight: Fight }) {
+  const v = fight.verdict;
+  if (!v) return null;
+  if (v.status !== "termine") {
+    return (
+      <div className="rounded-lg border border-ligne bg-carte px-4 py-3 text-sm text-sourd">
+        {v.status === "erreur" ? `Le juge n'a pas pu rendre de verdict : ${v.error ?? ""}` : "Le juge de Colisée délibère…"}
+      </div>
+    );
+  }
+  const name = (slot: string) => shortModel(fight.entries.find((e) => e.slot === slot)?.model ?? slot);
+  const res =
+    v.outcome === "gagnant" && v.winner_slot
+      ? `Choix de Colisée : ${name(v.winner_slot)}`
+      : v.outcome === "egalite"
+        ? "Choix de Colisée : égalité"
+        : "Choix de Colisée : tous mauvais";
+  const agree =
+    fight.vote && fight.vote.outcome !== "delegue"
+      ? fight.vote.outcome === v.outcome && fight.vote.winner_slot === v.winner_slot
+      : null;
+  return (
+    <div className="flex flex-col gap-1 rounded-lg border border-brique/50 bg-carte px-4 py-3 text-sm">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <span className="font-semibold text-brique">{res}</span>
+        <span className="font-mono text-xs text-sourd">
+          {Object.entries(v.scores ?? {})
+            .sort((a, b) => b[1] - a[1])
+            .map(([s, n]) => `${name(s)} ${n}/10`)
+            .join(" · ")}
+        </span>
+        {agree !== null && (
+          <span className={agree ? "text-vert" : "text-sourd"}>{agree ? "même avis que toi" : "avis différent du tien"}</span>
+        )}
+      </div>
+      {v.reason && <p className="text-sourd">« {v.reason} »</p>}
+      <p className="font-mono text-[11px] text-sourd">
+        juge : {v.judge ? shortModel(v.judge) : "?"} · un juge LLM est moins fiable qu'un test automatique
+        {v.conflict ? " · ⚠ le juge participe à ce combat" : ""}
+      </p>
+    </div>
   );
 }

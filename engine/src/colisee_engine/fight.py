@@ -28,6 +28,7 @@ from colisee_engine.connectors import Chunk, Done, GenOptions, Registry
 from colisee_engine.db import DB
 from colisee_engine.elo import CATEGORIES
 from colisee_engine.hardware import machine_profile
+from colisee_engine.judge import judge_fight
 from colisee_engine.measure import measured_stream
 
 DEFAULTS = GenOptions(temperature=0.0, seed=42, max_tokens=512)
@@ -146,7 +147,9 @@ class Arena:
         self.registry = registry
         self.db = db
         self.sampler_factory = sampler_factory
-        self.queue: asyncio.Queue[str] = asyncio.Queue()
+        # Éléments : un id de combat, ou ("juge", id) pour un jugement.
+        self.queue: asyncio.Queue[str | tuple[str, str]] = asyncio.Queue()
+        self.auto_judge = os.environ.get("COLISEE_AUTO_JUDGE", "1") != "0"
         self.subscribers: dict[str, set[asyncio.Queue]] = defaultdict(set)
         self.running: dict[str, asyncio.Task] = {}
         self._cancelled: set[str] = set()
@@ -160,6 +163,9 @@ class Arena:
         if recover:
             for fid in self.db.fights_with_status("en_attente"):
                 self.queue.put_nowait(fid)
+            if self.auto_judge:  # combats finis jamais jugés (ou juge en échec)
+                for fid in self.db.fights_without_verdict():
+                    self.judge(fid)
         self._worker = asyncio.create_task(self._work())
         return interrupted
 
@@ -215,6 +221,15 @@ class Arena:
         self._publish(fid, "fight.status", {"status": "en_attente"})
         return True
 
+    def judge(self, fid: str) -> bool:
+        """Met un jugement en file (après les combats déjà en attente)."""
+        f = self.db.get_fight(fid)
+        if f is None or sum(e["status"] == "termine" for e in f["entries"]) < 2:
+            return False
+        self.db.set_verdict(fid, "en_attente")
+        self.queue.put_nowait(("juge", fid))
+        return True
+
     def subscribe(self, fid: str) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue()
         self.subscribers[fid].add(q)
@@ -243,7 +258,12 @@ class Arena:
 
     async def _work(self) -> None:
         while True:
-            fid = await self.queue.get()
+            item = await self.queue.get()
+            if isinstance(item, tuple):
+                job = asyncio.create_task(self._judge(item[1]))
+                await asyncio.wait({job})
+                continue
+            fid = item
             f = self.db.get_fight(fid)
             if f is None or f["status"] != "en_attente" or fid in self._cancelled:
                 continue
@@ -256,6 +276,18 @@ class Arena:
             finally:
                 if task.done():
                     self.running.pop(fid, None)
+            if self.auto_judge and self.db.get_fight(fid)["status"] in ("termine", "erreur"):
+                self.judge(fid)
+
+    async def _judge(self, fid: str) -> None:
+        f = self.db.get_fight(fid)
+        self.db.set_verdict(fid, "en_cours")
+        try:
+            v = await judge_fight(self.registry, f)
+        except Exception as e:  # juge absent, JSON illisible… le combat reste valable
+            self.db.set_verdict(fid, "erreur", error=str(e))
+            return
+        self.db.set_verdict(fid, "termine", error=None, **v)
 
     def _machine_profile(self) -> dict:
         if self._profile is None:
