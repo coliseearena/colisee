@@ -496,6 +496,41 @@ def create_app(
         gpus = gpu_compare(a["models"], a["bandwidth_gbs"])
         return {"bandwidth_gbs": a["bandwidth_gbs"], "gpus": gpus, "verdict": gpu_verdict(gpus)}
 
+    async def _payload(request: Request) -> dict:
+        from colisee_engine.community import build_payload
+
+        found = await request.app.state.registry.discover()
+        return build_payload(request.app.state.db, machine_profile(), found["models"])
+
+    @app.get("/v1/communaute/apercu")
+    async def community_preview(request: Request) -> dict:
+        """Exactement ce qui serait envoyé au classement communautaire (rien n'est envoyé)."""
+        from colisee_engine.community import DEFAULT_URL
+
+        return {
+            "destination": os.environ.get("COLISEE_COMMUNITY_URL") or DEFAULT_URL,
+            "payload": await _payload(request),
+        }
+
+    @app.post("/v1/communaute/envoyer")
+    async def community_send(body: dict, request: Request) -> dict:
+        """Envoie seulement avec `{"accord": true}` : accord explicite exigé à chaque fois."""
+        import asyncio
+
+        from colisee_engine.community import send
+
+        if body.get("accord") is not True:
+            raise HTTPException(400, 'accord explicite requis : {"accord": true}')
+        if os.environ.get("COLISEE_DEMO") == "1":
+            raise HTTPException(409, "pas d'envoi depuis le mode démo")
+        payload = await _payload(request)
+        if not payload["modeles"]:
+            raise HTTPException(409, "rien à envoyer : lance d'abord quelques combats")
+        try:
+            return await asyncio.to_thread(send, payload)
+        except Exception as e:
+            raise HTTPException(502, f"envoi impossible : {e}") from None
+
     @app.get("/v1/machines")
     def machines(request: Request) -> dict:
         """Machines mesurées (dont les imports) et débit médian de chaque modèle sur chacune."""

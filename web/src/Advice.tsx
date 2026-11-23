@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { shortModel } from "./api";
+import { getVersion, shortModel } from "./api";
 
 interface Verdict {
   usage: string;
@@ -214,6 +214,8 @@ export default function Advice() {
         </section>
       )}
 
+      <ShareCommunity />
+
       {m && m.machines.length > 1 && (
         <section className="flex flex-col gap-2">
           <h2 className="font-mono text-xs uppercase tracking-widest text-sourd">Tes machines, mesurées (tok/s)</h2>
@@ -250,5 +252,58 @@ export default function Advice() {
         </p>
       )}
     </div>
+  );
+}
+
+function ShareCommunity() {
+  const [preview, setPreview] = useState<{ destination: string; payload: unknown } | null>(null);
+  const [open, setOpen] = useState(false);
+  const [ok, setOk] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [demo, setDemo] = useState(false);
+  useEffect(() => {
+    getVersion().then((v) => setDemo(v.demo)).catch(() => {});
+    fetch("/v1/communaute/apercu").then((r) => r.json()).then(setPreview).catch(() => {});
+  }, []);
+  if (demo || !preview) return null;
+  const send = async () => {
+    setMsg("envoi…");
+    const r = await fetch("/v1/communaute/envoyer", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ accord: true }),
+    });
+    const d = await r.json().catch(() => ({}));
+    setMsg(r.ok ? (d.message ?? "envoyé ✓") : (d.detail ?? `erreur ${r.status}`));
+  };
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-ligne bg-carte p-4">
+      <h2 className="font-mono text-xs uppercase tracking-widest text-sourd">Partager anonymement mes résultats</h2>
+      <p className="text-sm text-sourd">
+        Nourrit le classement communautaire par matériel ({preview.destination}). Part : ta machine en grandes lignes (CPU, RAM arrondie,
+        GPU) et tes mesures (débit par modèle, scores aux packs). Jamais tes prompts, réponses ou votes. Rien ne part sans ton clic.
+      </p>
+      <button type="button" onClick={() => setOpen((o) => !o)} className="self-start text-sm text-brique underline-offset-2 hover:underline">
+        {open ? "masquer" : "voir exactement ce qui partirait"}
+      </button>
+      {open && (
+        <pre className="max-h-80 overflow-auto rounded bg-fond p-3 font-mono text-xs text-sourd">{JSON.stringify(preview.payload, null, 2)}</pre>
+      )}
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />
+        J'ai lu ce qui part et j'accepte de l'envoyer
+      </label>
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          disabled={!ok}
+          onClick={send}
+          className="rounded-md bg-brique px-4 py-1.5 text-sm font-bold text-fond disabled:opacity-40"
+        >
+          Envoyer
+        </button>
+        {msg && <span className="text-sm text-sourd">{msg}</span>}
+      </div>
+    </section>
   );
 }

@@ -17,3 +17,4 @@ known-first-party = ["colisee_engine"]
 [tool.ruff.lint.per-file-ignores]
 "engine/tests/*" = ["E501"]  # données de test sur une ligne
 "engine/src/colisee_engine/catalog.py" = ["E501"]  # une entrée de catalogue par ligne
+"engine/src/colisee_engine/community.py" = ["E501"]  # gabarit HTML de la page publique

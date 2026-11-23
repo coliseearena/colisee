@@ -154,6 +154,13 @@ Colisée au score d'abord, à la vitesse ensuite.
 - **Deux machines réelles** : `colisee export resultats.json` sur l'une, `colisee import` sur
   l'autre ; la page Conseil compare alors les débits mesurés.
 
+## Classement communautaire
+
+Page **Conseil** → « Partager anonymement mes résultats » (ou `colisee partager`, puis
+`--envoyer`) : tu vois exactement ce qui part (machine en grandes lignes, débits, scores aux packs ;
+jamais prompts, réponses ni votes), et rien ne part sans ton accord. Le classement public par GPU et
+par RAM : https://colisee.guardianiq.cloud. Le collecteur est inclus : `colisee communaute`.
+
 ## Vote à l'aveugle et classement
 
 Tant que tu n'as pas voté, l'arène masque l'identité des combattants : colonnes mélangées et
@@ -185,4 +192,4 @@ python3 -m venv .venv && .venv/bin/pip install -e "engine[dev]"
 .venv/bin/colisee serve --web web/dist     # http://127.0.0.1:8098
 ```
 
-Statut : étape 9/10 (carte, Docker, démo, docs). Licence Apache-2.0.
+Statut : **v1.0.0** — voir [CHANGELOG](CHANGELOG.md). Licence Apache-2.0.

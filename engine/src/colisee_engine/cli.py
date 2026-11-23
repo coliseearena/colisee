@@ -430,6 +430,31 @@ def _import(path: str) -> int:
     return 0
 
 
+async def _partager(envoyer: bool, url: str | None) -> int:
+    from colisee_engine.community import DEFAULT_URL, build_payload, send
+    from colisee_engine.connectors import Registry
+    from colisee_engine.hardware import machine_profile
+
+    reg = Registry.from_env()
+    try:
+        await reg.locate_ollama()
+        found = await reg.discover()
+    finally:
+        await reg.aclose()
+    payload = build_payload(_db(), machine_profile(), found["models"])
+    dest = url or os.environ.get("COLISEE_COMMUNITY_URL") or DEFAULT_URL
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    if not envoyer:
+        print(f"\n(aperçu seulement) Pour l'envoyer à {dest} : colisee partager --envoyer",
+              file=sys.stderr)  # fmt: skip
+        return 0
+    if not payload["modeles"]:
+        print("rien à envoyer : lance d'abord quelques combats", file=sys.stderr)
+        return 1
+    print(send(payload, dest).get("message", "envoyé"), file=sys.stderr)
+    return 0
+
+
 async def _models(as_json: bool) -> int:
     from colisee_engine.connectors import Registry
 
@@ -563,6 +588,13 @@ def main(argv: list[str] | None = None) -> int:
     dex = sub.add_parser("demo-export", help="(dev) exporte des combats pour le mode démo")
     dex.add_argument("ids", nargs="*", help="identifiants de combats")
     dex.add_argument("--serie", action="append", default=[], help="identifiant de série de pack")
+    part = sub.add_parser("partager", help="aperçu (et envoi) anonyme au classement communautaire")
+    part.add_argument("--envoyer", action="store_true", help="envoie vraiment (accord explicite)")
+    part.add_argument("--url", help="collecteur (défaut COLISEE_COMMUNITY_URL ou le public)")
+    com = sub.add_parser("communaute", help="lance le collecteur et la page publique")
+    com.add_argument("--host", default="127.0.0.1")
+    com.add_argument("--port", type=int, default=8000)
+    com.add_argument("--db", default=os.environ.get("COLISEE_COMMUNITY_DB"))
     sub.add_parser("version", help="affiche la version")
     args = parser.parse_args(argv)
 
@@ -575,6 +607,18 @@ def main(argv: list[str] | None = None) -> int:
         except KeyboardInterrupt:
             print("\ncombat annulé", file=sys.stderr)
             return 130
+    if args.cmd == "partager":
+        return asyncio.run(_partager(args.envoyer, args.url))
+    if args.cmd == "communaute":
+        import uvicorn
+
+        from colisee_engine.community import create_community_app
+        from colisee_engine.hardware import data_dir
+
+        db = args.db or str(data_dir() / "communaute.db")
+        Path(db).parent.mkdir(parents=True, exist_ok=True)
+        uvicorn.run(create_community_app(db), host=args.host, port=args.port, proxy_headers=True)
+        return 0
     if args.cmd == "demo-export":
         from colisee_engine.demo import export_demo
 
