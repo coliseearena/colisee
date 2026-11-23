@@ -34,6 +34,29 @@ bench-loop mesure et classe. Colisée te fait **regarder** le combat et te donne
 
 Ollama, et toute API compatible OpenAI : LM Studio, llama.cpp server, vLLM.
 
+Sans configuration, Colisée essaie Ollama (`127.0.0.1:11434`, ou `OLLAMA_HOST`) et LM Studio
+(`127.0.0.1:1234`). Pour d'autres moteurs :
+
+```bash
+export COLISEE_BACKENDS="ollama=ollama:http://127.0.0.1:11434,llamacpp=openai:http://127.0.0.1:8095/v1"
+colisee models                                   # moteurs et modèles installés
+colisee run -m llamacpp/qwen3.5-4b --seed 1 --temperature 0 "Explique une liste chaînée."
+```
+
+Clé d'API éventuelle : `COLISEE_<NOM>_KEY`. Un modèle se désigne toujours `moteur/modèle`.
+
+### Mesures
+
+| Mesure | Définition | Source |
+|---|---|---|
+| `ttft_s` | requête envoyée → premier token (réflexion comprise) | Colisée, identique pour tous |
+| `tok_s` | (tokens − 1) / (dernier token − premier token) | Colisée, identique pour tous |
+| `tokens` | tokens générés | serveur si dispo, sinon morceaux reçus |
+| `load_s` | chargement du modèle en mémoire | Ollama natif uniquement |
+| `server_tok_s` | débit annoncé par le moteur | Ollama, llama.cpp (contrôle) |
+
+On compare les mesures **Colisée** ; celles du serveur servent à vérifier qu'on ne se trompe pas.
+
 ## Dépôt
 
 ```
@@ -51,4 +74,4 @@ python3 -m venv .venv && .venv/bin/pip install -e "engine[dev]"
 .venv/bin/colisee serve --web web/dist     # http://127.0.0.1:8098
 ```
 
-Statut : étape 1/10 (squelette). Licence Apache-2.0.
+Statut : étape 2/10 (connecteurs et mesures). Licence Apache-2.0.
