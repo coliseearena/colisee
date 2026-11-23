@@ -40,6 +40,8 @@ export interface Entry {
   hardware: Hardware | null;
   timeline?: TimelineItem[];
   error: string | null;
+  score?: number | null;
+  score_detail?: { details: { ok: boolean; check: string; info: string }[]; sandbox?: string } | null;
 }
 
 export interface MachineProfile {
@@ -57,6 +59,7 @@ export interface Verdict {
   outcome: "gagnant" | "egalite" | "tous_mauvais" | null;
   winner_slot: string | null;
   scores: Record<string, number> | null;
+  points?: Record<string, number> | null;
   reason: string | null;
   conflict: boolean;
   error: string | null;
@@ -75,8 +78,52 @@ export interface RevealItem {
   elo: number | null;
 }
 
+export interface PackSummary {
+  id: string;
+  titre: string;
+  description: string;
+  categorie: string;
+  epreuves: number;
+  juges: string[];
+}
+
+export interface PackRunRow {
+  model: string;
+  score: number | null;
+  points: number;
+  graded: number;
+  perfect: number;
+  wins: number;
+  tok_s_avg: number | null;
+  arrival_avg: number | null;
+}
+
+export interface PackRun {
+  id: string;
+  pack: string;
+  titre: string;
+  models: string[];
+  created_at: number;
+  total: number;
+  done: number;
+  status: string;
+  ranking: PackRunRow[];
+  epreuves: {
+    fight_id: string;
+    epreuve: string;
+    prompt: string;
+    status: string;
+    juge: string | null;
+    winner: string | null;
+    cells: Record<string, { status: string; score: number | null; details: { ok: boolean; check: string; info: string }[] }>;
+  }[];
+}
+
 export interface Fight {
   id: string;
+  epreuve?: string | null;
+  pack_run_id?: string | null;
+  juge?: { type: string } | null;
   category: string;
   vote?: Vote | null;
   reveal?: RevealItem[];
@@ -176,6 +223,15 @@ export const api = {
   unvote: (id: string) => fetch(`/v1/fights/${id}/vote`, { method: "DELETE" }),
   elo: (category: string, source: string) =>
     fetch(`/v1/elo?category=${category}&source=${source}`).then((r) => json<{ ranking: RankRow[] }>(r)),
+  packs: () => fetch("/v1/packs").then((r) => json<{ packs: PackSummary[]; errors: string[] }>(r)),
+  runPack: (id: string, models: string[]) =>
+    fetch(`/v1/packs/${id}/run`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ models }),
+    }).then((r) => json<{ id: string }>(r)),
+  packRuns: () => fetch("/v1/pack-runs").then((r) => json<PackRun[]>(r)),
+  packRun: (id: string) => fetch(`/v1/pack-runs/${id}`).then((r) => json<PackRun>(r)),
   duels: (source: string) => fetch(`/v1/duels?limit=50&source=${source}`).then((r) => json<Duel[]>(r)),
 };
 

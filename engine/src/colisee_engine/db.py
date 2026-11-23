@@ -68,13 +68,30 @@ CREATE TABLE IF NOT EXISTS verdicts (
     error TEXT,
     created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS pack_runs (
+    id TEXT PRIMARY KEY,
+    pack TEXT NOT NULL,
+    titre TEXT NOT NULL,
+    models TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
 """
 
+# (table, colonne, définition) ajoutées aux bases créées par une version précédente.
 MIGRATIONS = [
-    "ALTER TABLE fights ADD COLUMN category TEXT NOT NULL DEFAULT 'general'",
+    ("fights", "category", "TEXT NOT NULL DEFAULT 'general'"),
+    ("fights", "pack_run_id", "TEXT"),
+    ("fights", "epreuve", "TEXT"),
+    ("fights", "juge", "TEXT"),
+    ("entries", "score", "REAL"),
+    ("entries", "score_detail", "TEXT"),
+    ("verdicts", "points", "TEXT"),
 ]
 
-JSON_COLS = {"options", "metrics", "hardware", "timeline", "profile", "scores"}
+JSON_COLS = {
+    "options", "metrics", "hardware", "timeline", "profile", "scores", "juge", "score_detail",
+    "models", "points",
+}  # fmt: skip
 
 # Statuts d'un combat : en_attente → en_cours → termine | annule | erreur | interrompu
 # Statuts d'un participant : en_attente → en_cours → termine | annule | erreur
@@ -103,9 +120,10 @@ class DB:
             self._c.execute("PRAGMA journal_mode=WAL")
             self._c.execute("PRAGMA foreign_keys=ON")
             self._c.executescript(SCHEMA)
-            cols = {r[1] for r in self._c.execute("PRAGMA table_info(fights)")}
-            if "category" not in cols:
-                self._c.execute(MIGRATIONS[0])
+            for table, col, ddl in MIGRATIONS:
+                cols = {r[1] for r in self._c.execute(f"PRAGMA table_info({table})")}
+                if col not in cols:
+                    self._c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
 
     def _x(self, sql: str, args: tuple = ()) -> sqlite3.Cursor:
         with self._lock:
@@ -135,6 +153,9 @@ class DB:
         models: list[str],
         mode: str,
         category: str = "general",
+        pack_run_id: str | None = None,
+        epreuve: str | None = None,
+        juge: dict | None = None,
     ) -> str:
         fid = uuid.uuid4().hex[:12]
         now = time.time()
@@ -142,8 +163,20 @@ class DB:
             self._c.execute("BEGIN")
             self._c.execute(
                 "INSERT INTO fights(id, prompt, system, options, mode_requested, status,"
-                " created_at, category) VALUES (?,?,?,?,?, 'en_attente', ?, ?)",
-                (fid, prompt, system, json.dumps(options), mode, now, category),
+                " created_at, category, pack_run_id, epreuve, juge)"
+                " VALUES (?,?,?,?,?, 'en_attente', ?,?,?,?,?)",
+                (
+                    fid,
+                    prompt,
+                    system,
+                    json.dumps(options),
+                    mode,
+                    now,
+                    category,
+                    pack_run_id,
+                    epreuve,
+                    json.dumps(juge, ensure_ascii=False) if juge else None,
+                ),  # fmt: skip
             )
             for i, m in enumerate(models):
                 self._c.execute(
@@ -168,7 +201,11 @@ class DB:
         if f is None:
             return None
         cols = "*" if timeline else "fight_id, slot, model, status, text, reasoning, text_hash,"
-        cols += "" if timeline else " metrics, hardware, error, started_at, finished_at"
+        cols += (
+            ""
+            if timeline
+            else " metrics, hardware, error, started_at, finished_at, score, score_detail"
+        )
         f["entries"] = [
             _row(r)
             for r in self._x(
@@ -206,7 +243,7 @@ class DB:
 
     # --- verdicts du juge
     def set_verdict(self, fid: str, status: str, **cols) -> None:
-        cols = {k: (json.dumps(v) if k == "scores" else v) for k, v in cols.items()}
+        cols = {k: (json.dumps(v) if k in ("scores", "points") else v) for k, v in cols.items()}
         if "conflict" in cols:
             cols["conflict"] = int(bool(cols["conflict"]))
         names = ["fight_id", "status", "created_at", *cols]
@@ -277,6 +314,30 @@ class DB:
             if len(v["models"]) >= 2:
                 out.append(v)
         return out
+
+    # --- séries de packs
+    def create_pack_run(self, pack: str, titre: str, models: list[str]) -> str:
+        rid = uuid.uuid4().hex[:12]
+        self._x(
+            "INSERT INTO pack_runs(id, pack, titre, models, created_at) VALUES (?,?,?,?,?)",
+            (rid, pack, titre, json.dumps(models), time.time()),
+        )
+        return rid
+
+    def get_pack_run(self, rid: str) -> dict | None:
+        return _row(self._x("SELECT * FROM pack_runs WHERE id=?", (rid,)).fetchone())
+
+    def list_pack_runs(self, limit: int = 20) -> list[dict]:
+        rows = self._x(
+            "SELECT * FROM pack_runs ORDER BY created_at DESC LIMIT ?", (limit,)
+        ).fetchall()
+        return [_row(r) for r in rows]
+
+    def pack_run_fights(self, rid: str) -> list[dict]:
+        ids = self._x(
+            "SELECT id FROM fights WHERE pack_run_id=? ORDER BY created_at", (rid,)
+        ).fetchall()
+        return [self.get_fight(r["id"]) for r in ids]
 
     def fights_with_status(self, *statuses: str) -> list[str]:
         q = ",".join("?" * len(statuses))

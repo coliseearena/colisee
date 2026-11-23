@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, CATEGORIES, gb, type FightSummary, type ModelInfo } from "./api";
+import { api, CATEGORIES, gb, shortModel, type FightSummary, type ModelInfo, type PackRun, type PackSummary } from "./api";
 
 const STATUS: Record<string, string> = {
   termine: "terminé",
@@ -20,16 +20,32 @@ export default function Home({ go }: { go: (hash: string) => void }) {
   const [maxTokens, setMaxTokens] = useState(300);
   const [category, setCategory] = useState("code");
   const [recent, setRecent] = useState<FightSummary[]>([]);
+  const [packs, setPacks] = useState<PackSummary[]>([]);
+  const [runs, setRuns] = useState<PackRun[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     api.models().then((d) => setModels(d.models)).catch((e) => setError(String(e.message ?? e)));
     api.fights().then(setRecent).catch(() => {});
+    api.packs().then((d) => setPacks(d.packs)).catch(() => {});
+    api.packRuns().then(setRuns).catch(() => {});
   }, []);
 
   const toggle = (ref: string) =>
     setPicked((p) => (p.includes(ref) ? p.filter((x) => x !== ref) : p.length < 4 ? [...p, ref] : p));
+
+  async function launchPack(id: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.runPack(id, picked);
+      go(`#/serie/${r.id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  }
 
   async function launch() {
     setBusy(true);
@@ -150,6 +166,45 @@ export default function Home({ go }: { go: (hash: string) => void }) {
           </button>
         </div>
         {error && <p className="text-sm text-red-400">{error}</p>}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="font-mono text-xs uppercase tracking-widest text-sourd">
+          Packs d'épreuves — notés automatiquement, sans modèle juge
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {packs.map((p) => (
+            <div key={p.id} className="flex flex-col gap-2 rounded-lg border border-ligne bg-carte p-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="font-bold">{p.titre}</h3>
+                <span className="font-mono text-xs text-sourd">{p.epreuves} épreuves</span>
+              </div>
+              <p className="flex-1 text-sm text-sourd">{p.description}</p>
+              <p className="font-mono text-xs text-sourd">juge : {p.juges.join(", ")}</p>
+              <button
+                type="button"
+                disabled={picked.length < 2 || busy}
+                onClick={() => launchPack(p.id)}
+                title={picked.length < 2 ? "Choisis d'abord 2 à 4 combattants ci-dessus" : ""}
+                className="rounded-md border border-brique px-3 py-1.5 text-sm font-semibold text-brique hover:bg-brique/10 disabled:opacity-40"
+              >
+                Lancer avec {picked.length >= 2 ? `${picked.length} modèles` : "les combattants choisis"}
+              </button>
+            </div>
+          ))}
+        </div>
+        {runs.length > 0 && (
+          <div className="flex flex-col gap-2">
+            {runs.slice(0, 5).map((r) => (
+              <a key={r.id} href={`#/serie/${r.id}`} className="flex flex-wrap items-baseline gap-x-4 rounded-md border border-ligne bg-carte px-4 py-2 hover:border-sourd">
+                <span className="font-semibold">{r.titre}</span>
+                <span className="font-mono text-xs text-sourd">
+                  {r.done}/{r.total} épreuves · {r.models.map(shortModel).join(" · ")}
+                </span>
+              </a>
+            ))}
+          </div>
+        )}
       </section>
 
       {recent.length > 0 && (

@@ -273,6 +273,93 @@ def _duels(limit: int) -> int:
     return 0
 
 
+def _cell(model: str, c: dict) -> str:
+    score = "—" if c["score"] is None else f"{c['score']:.0%}"
+    return f"{model.split('/')[-1]}={score}"
+
+
+def _packs() -> int:
+    from colisee_engine.packs import load_all, summary
+
+    found, errors = load_all()
+    for p in found.values():
+        s_ = summary(p)
+        print(
+            f"{s_['id']:<18} {s_['epreuves']:>2} épreuves  "
+            f"[{', '.join(s_['juges'])}]  {s_['titre']}"
+        )
+    for e in errors:
+        print(f"⚠ {e}", file=sys.stderr)
+    return 1 if errors else 0
+
+
+def _pack_check(path: str) -> int:
+    """Valide un fichier pack et vérifie que chaque `reference` obtient 100 % à son juge."""
+    from colisee_engine.graders import grade
+    from colisee_engine.packs import PackError, load_file
+
+    try:
+        p = load_file(Path(path))
+    except PackError as e:
+        print(f"✗ {e}", file=sys.stderr)
+        return 1
+    code = 0
+    for e in p["epreuves"]:
+        if not e.get("juge"):
+            print(f"  {e['id']:<16} sans juge (rapidité seulement)")
+        elif not e.get("reference"):
+            print(f"  {e['id']:<16} juge {e['juge']['type']}, pas de réponse de référence")
+        else:
+            g = grade(e["reference"], e["juge"])
+            ok = g["score"] == 1
+            code |= not ok
+            print(f"{'  ' if ok else '✗ '}{e['id']:<16} référence {g['score']:.0%}")
+            for d in g["details"]:
+                if not d["ok"]:
+                    print(f"      ✗ {d['check']} {d['info']}")
+    print(f"{'✓' if not code else '✗'} {p['pack']} : {len(p['epreuves'])} épreuves")
+    return code
+
+
+async def _pack_run(pid: str, models: list[str], mode: str) -> int:
+    from colisee_engine.app import pack_run_report
+    from colisee_engine.packs import load_all
+
+    found, _ = load_all()
+    if pid not in found:
+        print(f"pack inconnu : {pid} (colisee packs)", file=sys.stderr)
+        return 1
+
+    async def go(arena, db):
+        try:
+            rid = arena.run_pack(found[pid], models, mode)
+        except ValueError as e:
+            print(f"erreur : {e}", file=sys.stderr)
+            return 2
+        rep = pack_run_report(db, rid)
+        print(f"série {rid} : {rep['total']} épreuves × {len(models)} modèles", file=sys.stderr)
+        for f in db.pack_run_fights(rid):
+            await arena.wait(f["id"])
+            while db.get_verdict(f["id"]) is None and db.get_fight(f["id"])["status"] == "termine":
+                await asyncio.sleep(0.2)
+            r = next(x for x in pack_run_report(db, rid)["epreuves"] if x["fight_id"] == f["id"])
+            cells = "  ".join(_cell(m, c) for m, c in r["cells"].items())
+            print(f"  {r['epreuve']:<14} {cells}", file=sys.stderr)
+        rep = pack_run_report(db, rid)
+        print(f"\n{rep['titre']} — score par modèle (série {rid})")
+        print(f"{'#':>2} {'modèle':<30} {'score':>6} {'parfaites':>9} {'arrivée':>8} {'tok/s':>6}")
+        for i, r in enumerate(rep["ranking"], 1):
+            sc = "—" if r["score"] is None else f"{r['score']:.0%}"
+            arr = "—" if r["arrival_avg"] is None else f"{r['arrival_avg']:.1f} s"
+            print(
+                f"{i:>2} {r['model']:<30} {sc:>6} {r['perfect']:>4}/{r['graded']:<4} "
+                f"{arr:>8} {r['tok_s_avg'] or '—':>6}"
+            )
+        return 0
+
+    return await _arena(go)
+
+
 async def _models(as_json: bool) -> int:
     from colisee_engine.connectors import Registry
 
@@ -384,6 +471,15 @@ def main(argv: list[str] | None = None) -> int:
     elo.add_argument("--source", default="auto", choices=["auto", "votes"])
     duels = sub.add_parser("duels", help="historique des votes")
     duels.add_argument("-n", type=int, default=20)
+    sub.add_parser("packs", help="liste les packs d'épreuves")
+    pack = sub.add_parser("pack", help="lancer ou vérifier un pack")
+    psub = pack.add_subparsers(dest="pack_cmd", required=True)
+    prun = psub.add_parser("run", help="lance toutes les épreuves d'un pack")
+    prun.add_argument("id")
+    prun.add_argument("-m", "--model", action="append", required=True, help="répéter 2 à 4 fois")
+    prun.add_argument("--mode", default="auto", choices=["auto", "parallele", "relais"])
+    pcheck = psub.add_parser("check", help="valide un fichier pack et ses réponses de référence")
+    pcheck.add_argument("fichier")
     sub.add_parser("version", help="affiche la version")
     args = parser.parse_args(argv)
 
@@ -396,6 +492,12 @@ def main(argv: list[str] | None = None) -> int:
         except KeyboardInterrupt:
             print("\ncombat annulé", file=sys.stderr)
             return 130
+    if args.cmd == "packs":
+        return _packs()
+    if args.cmd == "pack":
+        if args.pack_cmd == "check":
+            return _pack_check(args.fichier)
+        return asyncio.run(_pack_run(args.id, args.model, args.mode))
     if args.cmd == "vote":
         return _vote(args.id, args.choice, args.cat)
     if args.cmd == "elo":

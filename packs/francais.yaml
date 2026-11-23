@@ -1,0 +1,47 @@
+pack: francais
+titre: Français
+description: Conjugaison, accords, homophones, traduction. Réponses courtes vérifiées mot pour mot.
+categorie: francais
+systeme: Tu es un correcteur de français. Réponds uniquement par ce qui est demandé, sans explication.
+options:
+  max_tokens: 120
+  think: false
+epreuves:
+  - id: futur
+    prompt: Conjugue le verbe « aller » au futur simple, à la première personne du pluriel. Réponds par la forme conjuguée seule, avec le pronom.
+    juge:
+      type: criteres
+      criteres:
+        - exact: [nous irons]
+    reference: nous irons
+  - id: accords
+    prompt: "Corrige les fautes d'accord : « Les fleur que j'ai cueilli sont belle. » Réponds uniquement par la phrase corrigée."
+    juge:
+      type: criteres
+      criteres:
+        - exact: ["Les fleurs que j'ai cueillies sont belles", "« Les fleurs que j'ai cueillies sont belles. »"]
+    reference: Les fleurs que j'ai cueillies sont belles.
+  - id: pluriel
+    prompt: Quel est le pluriel de « cheval » ? Réponds par un seul mot.
+    juge:
+      type: criteres
+      criteres:
+        - exact: [chevaux]
+    reference: chevaux
+  - id: homophones
+    prompt: "Complète avec « a » ou « à » : « Il ___ offert un livre ___ sa sœur. » Réponds uniquement par la phrase complète."
+    juge:
+      type: criteres
+      criteres:
+        - exact: ["Il a offert un livre à sa sœur", "« Il a offert un livre à sa sœur. »"]
+    reference: Il a offert un livre à sa sœur.
+  - id: traduction
+    prompt: "Traduis en français : « The cat is sleeping on the sofa. » Réponds uniquement par la traduction."
+    juge:
+      type: criteres
+      criteres:
+        - contient: [chat, dort]
+        - regex: "canap[ée]|sofa"
+        - mots_max: 12
+        - langue: fr
+    reference: Le chat dort sur le canapé.

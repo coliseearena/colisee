@@ -26,6 +26,7 @@ from colisee_engine.elo import (
 from colisee_engine.fight import Arena, FightSpec, compare
 from colisee_engine.hardware import db_path, machine_profile
 from colisee_engine.measure import measured_stream
+from colisee_engine.packs import PackError, load_all, summary, validate
 
 
 class RunRequest(BaseModel):
@@ -51,6 +52,92 @@ class FightRequest(BaseModel):
     mode: str = "auto"
     think: bool | None = None
     category: str = "general"
+
+
+class PackRunRequest(BaseModel):
+    models: list[str] = Field(min_length=2, max_length=4)
+    mode: str = "auto"
+
+
+def pack_run_report(db: DB, rid: str) -> dict | None:
+    """État d'une série et score par modèle (moyenne des épreuves jugées, puis vitesse)."""
+    run = db.get_pack_run(rid)
+    if run is None:
+        return None
+    fights = db.pack_run_fights(rid)
+    per: dict[str, dict] = {
+        m: {
+            "model": m,
+            "points": 0.0,
+            "graded": 0,
+            "perfect": 0,
+            "wins": 0,
+            "tok_s": [],
+            "arrival": [],
+        }
+        for m in run["models"]
+    }
+    rows = []
+    for f in fights:
+        verdict = db.get_verdict(f["id"])
+        winner = None
+        if verdict and verdict.get("winner_slot"):
+            winner = next(e["model"] for e in f["entries"] if e["slot"] == verdict["winner_slot"])
+        cells = {}
+        for e in f["entries"]:
+            p = per[e["model"]]
+            m = e.get("metrics") or {}
+            if e["status"] == "termine":
+                if m.get("tok_s") is not None:
+                    p["tok_s"].append(m["tok_s"])
+                p["arrival"].append(m.get("gen_s") or 0.0)
+            if e.get("score") is not None:
+                p["points"] += e["score"]
+                p["graded"] += 1
+                p["perfect"] += e["score"] == 1
+            if e["model"] == winner:
+                p["wins"] += 1
+            cells[e["model"]] = {
+                "status": e["status"],
+                "score": e.get("score"),
+                "details": (e.get("score_detail") or {}).get("details", []),
+            }
+        rows.append(
+            {
+                "fight_id": f["id"],
+                "epreuve": f.get("epreuve"),
+                "prompt": f["prompt"],
+                "status": f["status"],
+                "juge": (f.get("juge") or {}).get("type"),
+                "winner": winner,
+                "cells": cells,
+            }
+        )
+    ranking = []
+    for p in per.values():
+        avg = lambda xs: round(sum(xs) / len(xs), 2) if xs else None  # noqa: E731
+        ranking.append(
+            {
+                "model": p["model"],
+                "score": round(p["points"] / p["graded"], 3) if p["graded"] else None,
+                "points": round(p["points"], 2),
+                "graded": p["graded"],
+                "perfect": p["perfect"],
+                "wins": p["wins"],
+                "tok_s_avg": round(avg(p["tok_s"]), 1) if p["tok_s"] else None,
+                "arrival_avg": avg(p["arrival"]),
+            }
+        )
+    ranking.sort(key=lambda r: (-(r["score"] or 0), r["arrival_avg"] or 1e9))
+    done = sum(f["status"] in ("termine", "erreur", "annule", "interrompu") for f in fights)
+    return {
+        **run,
+        "total": len(fights),
+        "done": done,
+        "status": "termine" if fights and done == len(fights) else "en_cours",
+        "ranking": ranking,
+        "epreuves": rows,
+    }
 
 
 class VoteRequest(BaseModel):
@@ -295,6 +382,70 @@ def create_app(
             }
             for v in reversed(votes[-limit:] if limit else votes)
         ]
+
+    @app.get("/v1/packs")
+    def packs() -> dict:
+        """Packs disponibles (dépôt, COLISEE_PACKS_DIR, ~/.local/share/colisee/packs)."""
+        found, errors = load_all()
+        return {"packs": [summary(p) for p in found.values()], "errors": errors}
+
+    @app.get("/v1/packs/{pid}")
+    def get_pack(pid: str) -> dict:
+        found, _ = load_all()
+        if pid not in found:
+            raise HTTPException(404, f"pack inconnu : {pid}")
+        return {k: v for k, v in found[pid].items() if not k.startswith("_")}
+
+    @app.post("/v1/packs/validate")
+    def validate_pack(body: dict) -> dict:
+        """Vérifie un pack (contenu YAML déjà décodé en JSON) sans l'enregistrer."""
+        try:
+            p = validate(body, "pack")
+        except PackError as e:
+            raise HTTPException(400, str(e)) from None
+        return summary(p)
+
+    @app.post("/v1/packs/{pid}/run", status_code=202)
+    def run_pack(pid: str, req: PackRunRequest, request: Request) -> dict:
+        """Lance toutes les épreuves du pack avec ces modèles (un combat par épreuve)."""
+        found, _ = load_all()
+        if pid not in found:
+            raise HTTPException(404, f"pack inconnu : {pid}")
+        try:
+            rid = request.app.state.arena.run_pack(found[pid], req.models, req.mode)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return {"id": rid}
+
+    @app.get("/v1/pack-runs")
+    def pack_runs(request: Request) -> list[dict]:
+        db = request.app.state.db
+        out = []
+        for r in db.list_pack_runs():
+            rep = pack_run_report(db, r["id"])
+            out.append(
+                {
+                    k: rep[k]
+                    for k in (
+                        "id",
+                        "pack",
+                        "titre",
+                        "models",
+                        "created_at",
+                        "total",
+                        "done",
+                        "status",
+                    )
+                }
+            )
+        return out
+
+    @app.get("/v1/pack-runs/{rid}")
+    def pack_run(rid: str, request: Request) -> dict:
+        rep = pack_run_report(request.app.state.db, rid)
+        if rep is None:
+            raise HTTPException(404, f"série inconnue : {rid}")
+        return rep
 
     if static_dir and static_dir.is_dir():
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="web")

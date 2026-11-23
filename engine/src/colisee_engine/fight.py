@@ -49,6 +49,10 @@ class FightSpec:
     mode: str = "auto"
     think: bool | None = None
     category: str = "general"
+    # Renseignés pour une épreuve de pack :
+    pack_run_id: str | None = None
+    epreuve: str | None = None
+    juge: dict | None = None
 
     def options(self) -> GenOptions:
         return GenOptions(
@@ -159,6 +163,10 @@ class Arena:
         """`recover` : reprendre la main sur la base (serveur). La CLI ne gère que ses combats."""
         interrupted = self.db.mark_interrupted() if recover else []
         if recover:
+            from colisee_engine.graders import cleanup_sandboxes
+
+            await asyncio.to_thread(cleanup_sandboxes)
+        if recover:
             for fid in self.db.fights_with_status("en_attente"):
                 self.queue.put_nowait(fid)
             # Choix de Colisée (le plus rapide) pour tous les combats finis : instantané.
@@ -185,7 +193,15 @@ class Arena:
             if not sep or backend not in self.registry.connectors:
                 raise ValueError(f"modèle attendu sous la forme moteur/modèle : {m}")
         fid = self.db.create_fight(
-            spec.prompt, spec.system, asdict(spec.options()), spec.models, spec.mode, spec.category
+            spec.prompt,
+            spec.system,
+            asdict(spec.options()),
+            spec.models,
+            spec.mode,
+            spec.category,
+            spec.pack_run_id,
+            spec.epreuve,
+            spec.juge,
         )
         self.queue.put_nowait(fid)
         self._publish(fid, "fight.status", {"status": "en_attente"})
@@ -261,7 +277,50 @@ class Arena:
                 if task.done():
                     self.running.pop(fid, None)
             if self.db.get_fight(fid)["status"] in ("termine", "erreur"):
+                await asyncio.to_thread(self._grade, fid)  # tests en bac à sable : hors boucle
                 self._speed_verdict(fid)
+                self._publish(fid, "fight.graded", {}, final=True)
+
+    def run_pack(self, pack: dict, models: list[str], mode: str = "auto") -> str:
+        """Met en file une épreuve par combat ; renvoie l'id de la série."""
+        opts = pack.get("options") or {}
+        specs = [
+            FightSpec(
+                models=models,
+                prompt=e["prompt"],
+                system=e.get("systeme", pack.get("systeme")),
+                temperature=opts.get("temperature"),
+                seed=opts.get("seed"),
+                max_tokens=e.get("max_tokens", opts.get("max_tokens")),
+                think=opts.get("think"),
+                mode=mode,
+                category=pack["categorie"],
+                epreuve=e["id"],
+                juge=e.get("juge"),
+            )
+            for e in pack["epreuves"]
+        ]
+        for s in specs:
+            s.validate()
+        rid = self.db.create_pack_run(pack["pack"], pack["titre"], models)
+        for s in specs:
+            self.submit(FightSpec(**{**s.__dict__, "pack_run_id": rid}))
+        return rid
+
+    def _grade(self, fid: str) -> None:
+        from colisee_engine.graders import grade
+
+        f = self.db.get_fight(fid)
+        if not f.get("juge"):
+            return
+        for e in f["entries"]:
+            if e["status"] != "termine":
+                continue
+            try:
+                g = grade(e["text"] or "", f["juge"])
+            except Exception as err:  # un juge en panne ne casse pas le combat
+                g = {"score": 0.0, "details": [{"ok": False, "check": "juge", "info": str(err)}]}
+            self.db.update_entry(fid, e["slot"], score=g["score"], score_detail=g)
 
     def _speed_verdict(self, fid: str) -> None:
         v = speed_verdict(self.db.get_fight(fid))

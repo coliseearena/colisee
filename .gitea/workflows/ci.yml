@@ -34,11 +34,13 @@ jobs:
 
   packs:
     runs-on: ubuntu-latest
+    env:
+      COLISEE_SANDBOX: local  # pas de socket Docker sur le runner
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pyyaml
-      - name: Les packs sont du YAML valide
-        run: python -c "import pathlib,yaml; [yaml.safe_load(p.read_text()) or print(p) for p in pathlib.Path('packs').glob('*.yaml')]; print('ok')"
+      - run: pip install -e engine
+      - name: Chaque pack est valide et ses réponses de référence obtiennent 100 %
+        run: for f in packs/*.yaml; do colisee pack check "$f" || exit 1; done

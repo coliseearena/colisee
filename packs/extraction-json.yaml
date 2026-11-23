@@ -1,0 +1,88 @@
+pack: extraction-json
+titre: Extraction JSON
+description: Extraire des informations précises d'un texte libre, au format JSON imposé.
+categorie: general
+systeme: Tu extrais des données. Réponds uniquement avec un objet JSON valide, sans texte autour.
+options:
+  max_tokens: 300
+  think: false
+epreuves:
+  - id: facture
+    prompt: |
+      Extrais de cette facture un JSON avec les clés "numero", "date" (AAAA-MM-JJ), "total" (nombre) et "devise" (code ISO).
+
+      FACTURE N° F-2026-0412 — émise le 14 novembre 2026. Prestation de maintenance : 85 000 FCFA. Total à payer : 85 000 XOF.
+    juge:
+      type: json
+      schema:
+        type: object
+        required: [numero, date, total, devise]
+        properties:
+          total: {type: number}
+      attendu:
+        numero: F-2026-0412
+        date: "2026-11-14"
+        total: 85000
+        devise: XOF
+    reference: '{"numero": "F-2026-0412", "date": "2026-11-14", "total": 85000, "devise": "XOF"}'
+  - id: contact
+    prompt: |
+      Extrais de cette signature un JSON avec les clés "nom", "email", "telephone" et "entreprise".
+
+      Bien à vous,
+      Awa Houngbédji — Responsable commerciale
+      Atelier Néhémie · awa.h@nehemie.bj · +229 01 97 00 11 22
+    juge:
+      type: json
+      schema:
+        type: object
+        required: [nom, email, telephone, entreprise]
+      attendu:
+        nom: Awa Houngbédji
+        email: awa.h@nehemie.bj
+        entreprise: Atelier Néhémie
+    reference: '{"nom": "Awa Houngbédji", "email": "awa.h@nehemie.bj", "telephone": "+229 01 97 00 11 22", "entreprise": "Atelier Néhémie"}'
+  - id: rendez-vous
+    prompt: |
+      Extrais un JSON avec les clés "date" (AAAA-MM-JJ), "heure" (HH:MM), "lieu" et "participants" (liste de prénoms, dans l'ordre du texte).
+
+      Réunion de lancement le jeudi 3 décembre 2026 à 14h30 en salle B, avec Koffi et Mariam.
+    juge:
+      type: json
+      schema:
+        type: object
+        required: [date, heure, lieu, participants]
+        properties:
+          participants: {type: array, items: {type: string}, minItems: 2, maxItems: 2}
+      attendu:
+        date: "2026-12-03"
+        heure: "14:30"
+        lieu: salle B
+        participants.0: Koffi
+        participants.1: Mariam
+    reference: '{"date": "2026-12-03", "heure": "14:30", "lieu": "salle B", "participants": ["Koffi", "Mariam"]}'
+  - id: commande
+    prompt: |
+      Extrais la commande en JSON : {"articles": [{"nom": ..., "quantite": nombre}, ...]} dans l'ordre du message.
+
+      Bonjour, je voudrais 3 baguettes, 12 croissants et une tarte aux pommes pour samedi. Merci !
+    juge:
+      type: json
+      schema:
+        type: object
+        required: [articles]
+        properties:
+          articles:
+            type: array
+            minItems: 3
+            maxItems: 3
+            items:
+              type: object
+              required: [nom, quantite]
+              properties:
+                quantite: {type: number}
+      attendu:
+        articles.0.quantite: 3
+        articles.1.quantite: 12
+        articles.2.quantite: 1
+    reference: '{"articles": [{"nom": "baguette", "quantite": 3}, {"nom": "croissant", "quantite": 12}, {"nom": "tarte aux pommes", "quantite": 1}]}'

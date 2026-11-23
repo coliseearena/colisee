@@ -1,0 +1,117 @@
+pack: code-python
+titre: Code Python
+description: Six fonctions courantes, vérifiées par des tests unitaires exécutés en bac à sable.
+categorie: code
+systeme: >-
+  Tu es un développeur Python. Réponds uniquement avec le code demandé, dans un seul bloc
+  ```python, sans exemple d'utilisation ni explication.
+options:
+  max_tokens: 600
+  think: false
+epreuves:
+  - id: palindrome
+    prompt: Écris une fonction est_palindrome(s) qui renvoie True si la chaîne est un palindrome, en ignorant la casse et les espaces.
+    juge:
+      type: tests
+      tests: |
+        assert est_palindrome("Kayak")
+        assert est_palindrome("Esope reste ici et se repose")
+        assert not est_palindrome("Bonjour")
+        assert est_palindrome("")
+    reference: |
+      ```python
+      def est_palindrome(s):
+          t = s.replace(" ", "").lower()
+          return t == t[::-1]
+      ```
+  - id: fizzbuzz
+    prompt: Écris une fonction fizzbuzz(n) qui renvoie la liste des chaînes de 1 à n, où les multiples de 3 sont remplacés par "Fizz", ceux de 5 par "Buzz" et ceux de 15 par "FizzBuzz".
+    juge:
+      type: tests
+      tests: |
+        assert fizzbuzz(5) == ["1", "2", "Fizz", "4", "Buzz"]
+        assert fizzbuzz(15)[-1] == "FizzBuzz"
+        assert fizzbuzz(0) == []
+    reference: |
+      ```python
+      def fizzbuzz(n):
+          out = []
+          for i in range(1, n + 1):
+              out.append("FizzBuzz" if i % 15 == 0 else "Fizz" if i % 3 == 0 else "Buzz" if i % 5 == 0 else str(i))
+          return out
+      ```
+  - id: fusion
+    prompt: Écris une fonction fusion(a, b) qui fusionne deux listes déjà triées en une seule liste triée, sans utiliser sort ni sorted.
+    juge:
+      type: tests
+      tests: |
+        assert fusion([1, 4, 9], [2, 3, 10]) == [1, 2, 3, 4, 9, 10]
+        assert fusion([], [1, 2]) == [1, 2]
+        assert fusion([5], []) == [5]
+        assert fusion([1, 1], [1]) == [1, 1, 1]
+    reference: |
+      ```python
+      def fusion(a, b):
+          i = j = 0
+          out = []
+          while i < len(a) and j < len(b):
+              if a[i] <= b[j]:
+                  out.append(a[i]); i += 1
+              else:
+                  out.append(b[j]); j += 1
+          return out + a[i:] + b[j:]
+      ```
+  - id: compte-mots
+    prompt: "Écris une fonction compte_mots(texte) qui renvoie un dictionnaire {mot: nombre d'occurrences}, insensible à la casse, en ignorant la ponctuation (. , ; : ! ?)."
+    juge:
+      type: tests
+      tests: |
+        assert compte_mots("Le chat et le chien.") == {"le": 2, "chat": 1, "et": 1, "chien": 1}
+        assert compte_mots("Oui ! oui ? NON.") == {"oui": 2, "non": 1}
+        assert compte_mots("") == {}
+    reference: |
+      ```python
+      def compte_mots(texte):
+          for p in ".,;:!?":
+              texte = texte.replace(p, " ")
+          out = {}
+          for m in texte.lower().split():
+              out[m] = out.get(m, 0) + 1
+          return out
+      ```
+  - id: compression
+    prompt: 'Écris une fonction compresse(s) qui encode une chaîne par plages : chaque suite de caractères identiques devient le caractère suivi de sa longueur. Exemple : "aaabcc" devient "a3b1c2".'
+    juge:
+      type: tests
+      tests: |
+        assert compresse("aaabcc") == "a3b1c2"
+        assert compresse("") == ""
+        assert compresse("z") == "z1"
+        assert compresse("aabbaa") == "a2b2a2"
+    reference: |
+      ```python
+      def compresse(s):
+          out, i = [], 0
+          while i < len(s):
+              j = i
+              while j < len(s) and s[j] == s[i]:
+                  j += 1
+              out.append(f"{s[i]}{j - i}")
+              i = j
+          return "".join(out)
+      ```
+  - id: jours-entre
+    prompt: Écris une fonction jours_entre(d1, d2) qui prend deux dates au format "AAAA-MM-JJ" et renvoie le nombre de jours qui les séparent (toujours positif).
+    juge:
+      type: tests
+      tests: |
+        assert jours_entre("2026-12-01", "2027-02-28") == 89
+        assert jours_entre("2027-02-28", "2026-12-01") == 89
+        assert jours_entre("2024-02-28", "2024-03-01") == 2
+        assert jours_entre("2026-01-01", "2026-01-01") == 0
+    reference: |
+      ```python
+      from datetime import date
+      def jours_entre(d1, d2):
+          return abs((date.fromisoformat(d2) - date.fromisoformat(d1)).days)
+      ```

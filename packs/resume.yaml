@@ -1,0 +1,57 @@
+pack: resume
+titre: Résumé
+description: Résumer en une phrase courte sans perdre l'essentiel. Vérifie longueur, mots-clés et langue.
+categorie: resume
+systeme: Tu résumes des textes en français. Réponds uniquement par le résumé demandé.
+options:
+  max_tokens: 150
+  think: false
+epreuves:
+  - id: cocon
+    prompt: |
+      Résume ce texte en une seule phrase de 25 mots maximum.
+
+      Rayan et Noémie vivent loin l'un de l'autre cet hiver. Pour garder un lien au quotidien, Rayan a construit
+      une petite application, Cocon, qui leur propose chaque jour un rituel : un message, une photo ou une
+      question à se poser. L'application tourne sur un serveur à la maison et reste privée. Elle couvre la
+      période du 1er décembre au 28 février, puis s'arrêtera.
+    juge:
+      type: criteres
+      criteres:
+        - mots_max: 25
+        - contient: [Cocon]
+        - regex: "rituel|quotidien|chaque jour"
+        - langue: fr
+    reference: Cocon est une application privée que Rayan a créée pour partager chaque jour un rituel avec Noémie pendant l'hiver.
+  - id: panne
+    prompt: |
+      Résume ce rapport d'incident en une seule phrase de 30 mots maximum.
+
+      Le 12 novembre à 3 h 10, le serveur de sauvegarde a cessé de répondre. La cause : le disque principal
+      était plein après l'accumulation de journaux non purgés depuis six mois. Le service a été rétabli à
+      7 h 45 en supprimant les anciens journaux. Aucune donnée n'a été perdue. Une rotation automatique des
+      journaux a été mise en place pour éviter que cela se reproduise.
+    juge:
+      type: criteres
+      criteres:
+        - mots_max: 30
+        - regex: "disque"
+        - regex: "journaux|logs"
+        - regex: "aucune donnée|sans perte"
+        - langue: fr
+    reference: Le serveur de sauvegarde est tombé car son disque était plein de journaux ; le service a été rétabli sans perte et une rotation automatique ajoutée.
+  - id: annonce
+    prompt: |
+      Résume cette annonce en une seule phrase de 20 mots maximum.
+
+      La boulangerie du quartier Cadjèhoun ouvre ses portes le samedi 6 décembre. Pour fêter l'ouverture,
+      les 50 premiers clients recevront un croissant offert. La boutique sera ouverte tous les jours de 6 h à
+      20 h, sauf le lundi. Les commandes pour les fêtes peuvent déjà être passées par WhatsApp.
+    juge:
+      type: criteres
+      criteres:
+        - mots_max: 20
+        - regex: "boulangerie"
+        - regex: "6 décembre|samedi"
+        - langue: fr
+    reference: La boulangerie de Cadjèhoun ouvre samedi 6 décembre et offre un croissant aux 50 premiers clients.

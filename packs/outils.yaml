@@ -1,0 +1,58 @@
+pack: outils
+titre: Appel d'outils
+description: Choisir le bon outil et remplir ses arguments, au format JSON (sans API d'outils native).
+categorie: outils
+systeme: |
+  Tu es un assistant qui agit en appelant UN outil. Outils disponibles :
+  - meteo(ville: texte, jours: entier) : prévisions, jours = 0 pour aujourd'hui, 1 pour demain…
+  - convertir(montant: nombre, de: code ISO, vers: code ISO) : conversion de devises (FCFA = XOF).
+  - rappel(texte: texte, date: AAAA-MM-JJ, heure: HH:MM) : crée un rappel.
+  - recherche(requete: texte) : recherche sur le web.
+  Réponds uniquement avec ce JSON : {"outil": "<nom>", "arguments": {...}}
+options:
+  max_tokens: 200
+  think: false
+epreuves:
+  - id: meteo
+    prompt: Quel temps fera-t-il à Cotonou demain ?
+    juge:
+      type: json
+      schema: {type: object, required: [outil, arguments]}
+      attendu:
+        outil: meteo
+        arguments.ville: Cotonou
+        arguments.jours: 1
+    reference: '{"outil": "meteo", "arguments": {"ville": "Cotonou", "jours": 1}}'
+  - id: conversion
+    prompt: Combien font 5000 FCFA en euros ?
+    juge:
+      type: json
+      schema: {type: object, required: [outil, arguments]}
+      attendu:
+        outil: convertir
+        arguments.montant: 5000
+        arguments.de: XOF
+        arguments.vers: EUR
+    reference: '{"outil": "convertir", "arguments": {"montant": 5000, "de": "XOF", "vers": "EUR"}}'
+  - id: rappel
+    prompt: Rappelle-moi d'appeler Noémie le 5 décembre 2026 à 18 h.
+    juge:
+      type: json
+      schema: {type: object, required: [outil, arguments]}
+      attendu:
+        outil: rappel
+        arguments.date: "2026-12-05"
+        arguments.heure: "18:00"
+    reference: '{"outil": "rappel", "arguments": {"texte": "Appeler Noémie", "date": "2026-12-05", "heure": "18:00"}}'
+  - id: recherche
+    prompt: Trouve les horaires d'ouverture du musée du quai Branly.
+    juge:
+      type: json
+      schema:
+        type: object
+        required: [outil, arguments]
+        properties:
+          arguments: {type: object, required: [requete]}
+      attendu:
+        outil: recherche
+    reference: '{"outil": "recherche", "arguments": {"requete": "horaires musée du quai Branly"}}'

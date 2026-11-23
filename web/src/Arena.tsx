@@ -406,7 +406,22 @@ function Column(props: {
         <span>
           {entry.metrics?.ttft_s != null && lane.finished ? `1er token ${entry.metrics.ttft_s.toFixed(2)} s` : ""}
         </span>
-        <span>{blind ? "" : fastest ? "1er arrivé" : placementLabel(entry)}</span>
+        <span>
+          {entry.score != null && lane.finished ? (
+            <span
+              className={entry.score === 1 ? "text-vert" : entry.score > 0 ? "text-or" : "text-red-300"}
+              title={(entry.score_detail?.details ?? []).map((d) => `${d.ok ? "✓" : "✗"} ${d.check}${d.info ? ` (${d.info})` : ""}`).join("\n")}
+            >
+              juge {Math.round(entry.score * 100)} %
+            </span>
+          ) : blind ? (
+            ""
+          ) : fastest ? (
+            "1er arrivé"
+          ) : (
+            placementLabel(entry)
+          )}
+        </span>
       </div>
     </section>
   );
@@ -612,10 +627,13 @@ function VerdictPanel({ fight }: { fight: Fight }) {
   const v = fight.verdict;
   if (!v || v.status !== "termine") return null;
   const name = (slot: string) => shortModel(fight.entries.find((e) => e.slot === slot)?.model ?? slot);
+  const scored = v.judge === "score+vitesse";
   const res =
     v.outcome === "gagnant" && v.winner_slot
-      ? `Choix de Colisée : ${name(v.winner_slot)}, le plus rapide`
-      : "Choix de Colisée : ex æquo";
+      ? `Choix de Colisée : ${name(v.winner_slot)}${scored ? ", meilleur score au juge automatique" : ", le plus rapide"}`
+      : v.outcome === "tous_mauvais"
+        ? "Choix de Colisée : aucune réponse ne passe le juge"
+        : "Choix de Colisée : ex æquo";
   const agree =
     fight.vote && fight.vote.outcome !== "delegue"
       ? fight.vote.outcome === v.outcome && fight.vote.winner_slot === v.winner_slot
@@ -623,6 +641,15 @@ function VerdictPanel({ fight }: { fight: Fight }) {
   return (
     <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-lg border border-brique/50 bg-carte px-4 py-3 text-sm">
       <span className="font-semibold text-brique">{res}</span>
+      {scored && (
+        <span className="font-mono text-xs text-sourd">
+          juge :{" "}
+          {Object.entries(v.points ?? {})
+            .sort((a, b) => b[1] - a[1])
+            .map(([s, p]) => `${name(s)} ${Math.round(p * 100)} %`)
+            .join(" · ")}
+        </span>
+      )}
       <span className="font-mono text-xs text-sourd">
         arrivée (chargement exclu) :{" "}
         {Object.entries(v.scores ?? {})

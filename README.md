@@ -112,6 +112,22 @@ API : `POST /v1/fights`, `GET /v1/fights[/{id}]`, `GET /v1/fights/{id}/events` (
   vote perso.
 - CLI : `colisee elo --source auto|votes`.
 
+## Packs d'épreuves
+
+Cinq packs prêts à l'emploi (`colisee packs`) : **code-python** (tests unitaires), **extraction-json**
+(schéma + valeurs attendues), **francais** et **resume** (critères vérifiables : forme exacte,
+mots-clés, longueur, langue), **outils** (choisir l'outil et ses arguments en JSON). Tous les juges
+sont déterministes, aucun modèle ne note. Le code des modèles s'exécute dans un conteneur Docker
+jetable, sans réseau, 256 Mo, 1 CPU, 10 s max (`COLISEE_SANDBOX=local` sans Docker, moins isolé).
+
+```bash
+colisee pack run code-python -m ollama/ministral-3:3b -m ollama/qwen3.5:4b -m ollama/granite4:7b-a1b-h
+colisee pack check mon-pack.yaml     # valide le format et les réponses de référence
+```
+
+Format et juges : [packs/README.md](packs/README.md). Une épreuve jugée compte dans le classement
+Colisée au score d'abord, à la vitesse ensuite.
+
 ## Vote à l'aveugle et classement
 
 Tant que tu n'as pas voté, l'arène masque l'identité des combattants : colonnes mélangées et
@@ -143,4 +159,4 @@ python3 -m venv .venv && .venv/bin/pip install -e "engine[dev]"
 .venv/bin/colisee serve --web web/dist     # http://127.0.0.1:8098
 ```
 
-Statut : étape 6/10 (vote à l'aveugle et ELO). Licence Apache-2.0.
+Statut : étape 7/10 (packs d'épreuves). Licence Apache-2.0.
