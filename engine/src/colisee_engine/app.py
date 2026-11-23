@@ -239,14 +239,6 @@ def create_app(
             return {"vote": db.get_vote(fid), "reveal": []}
         return _reveal(db, fid, category, done)
 
-    @app.post("/v1/fights/{fid}/judge", status_code=202)
-    def judge(fid: str, request: Request) -> dict:
-        """(Re)fait juger un combat par le juge de Colisée."""
-        _fight_or_404(request, fid)
-        if not request.app.state.arena.judge(fid):
-            raise HTTPException(409, "il faut un combat avec au moins 2 réponses terminées")
-        return {"id": fid, "verdict": "en_attente"}
-
     @app.delete("/v1/fights/{fid}/vote")
     def unvote(fid: str, request: Request) -> dict:
         _fight_or_404(request, fid)
@@ -254,7 +246,7 @@ def create_app(
 
     @app.get("/v1/elo")
     async def elo(request: Request, category: str = "tous", source: str = "auto") -> dict:
-        """Classement `auto` (verdicts du juge de Colisée) ou `votes` (perso), par catégorie."""
+        """Classement `auto` (rapidité : le premier arrivé gagne) ou `votes` (perso)."""
         if category != "tous" and category not in CATEGORIES:
             raise HTTPException(400, f"catégorie attendue : tous, {', '.join(CATEGORIES)}")
         if source not in ("auto", "votes"):
@@ -263,6 +255,7 @@ def create_app(
         found = await request.app.state.registry.discover()
         sizes = {m["ref"]: params_billions(m.get("parameter_size")) for m in found["models"]}
         expected = size_rank({r.model: sizes.get(r.model) for r in ranking})
+        speed = request.app.state.db.speed_stats()
         rows = []
         for i, r in enumerate(ranking, 1):
             rows.append(
@@ -271,6 +264,7 @@ def create_app(
                     "rank": i,
                     "params_b": sizes.get(r.model),
                     "expected_rank": expected.get(r.model),
+                    **speed.get(r.model, {}),
                 }
             )
         return {
@@ -282,7 +276,7 @@ def create_app(
 
     @app.get("/v1/duels")
     def duels(request: Request, limit: int = 50, source: str = "votes") -> list[dict]:
-        """Historique des votes (ou des verdicts du juge), du plus récent au plus ancien."""
+        """Historique des votes (ou des choix de Colisée), du plus récent au plus ancien."""
         votes = request.app.state.db.votes(source)
         deltas = {}
         for c in CATEGORIES:

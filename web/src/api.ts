@@ -114,6 +114,9 @@ export interface RankRow {
   bad: number;
   params_b: number | null;
   expected_rank: number | null;
+  tok_s_avg?: number;
+  arrival_avg?: number;
+  runs?: number;
 }
 
 export interface Duel {

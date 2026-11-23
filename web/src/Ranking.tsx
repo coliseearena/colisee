@@ -24,7 +24,7 @@ export default function Ranking() {
   const minElo = Math.min(900, ...(rows ?? []).map((r) => r.elo));
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-5 py-8">
+    <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-8">
       <header className="flex flex-wrap items-baseline gap-4">
         <a href="#/" className="text-2xl font-black tracking-tight">
           Colisée
@@ -51,8 +51,8 @@ export default function Ranking() {
         </div>
         <p className="w-full text-sm text-sourd">
           {source === "auto"
-            ? "Calculé à partir des verdicts du juge de Colisée : après chaque combat, un modèle local note les réponses à l'aveugle. Pratique quand tu ne votes pas, mais un juge LLM reste moins fiable qu'un test."
-            : "Calculé uniquement à partir de tes votes à l'aveugle. C'est ton avis, sur tes tâches."}{" "}
+            ? "Basé sur la rapidité : à chaque combat, le premier arrivé (chargement exclu) bat les autres. Aucun modèle ne note les réponses."
+            : "Calculé uniquement à partir de tes votes à l'aveugle : la qualité, selon toi, sur tes tâches."}{" "}
           ELO : départ 1000, K = 32. « Attendu » classe les modèles par taille : l'écart dit où
           l'usage contredit « plus gros = meilleur ».
         </p>
@@ -78,12 +78,12 @@ export default function Ranking() {
       {rows && rows.length === 0 && (
         <p className="rounded-lg border border-ligne bg-carte p-5 text-sourd">
           {source === "auto"
-            ? "Pas encore de verdict du juge dans cette catégorie : il note chaque combat terminé, quelques instants après la course."
+            ? "Pas encore de combat terminé dans cette catégorie."
             : "Pas encore de vote dans cette catégorie. Lance un combat, regarde la course, et vote pour la meilleure réponse sans connaître les noms."}
         </p>
       )}
       {rows && rows.length > 0 && (
-        <table className="w-full border-separate border-spacing-y-1.5 text-left">
+        <table className="w-full border-separate border-spacing-y-1.5 text-left whitespace-nowrap [&_td]:whitespace-nowrap">
           <thead className="font-mono text-[11px] uppercase tracking-widest text-sourd">
             <tr>
               <th className="px-3">#</th>
@@ -91,6 +91,8 @@ export default function Ranking() {
               <th className="px-3">ELO</th>
               <th className="px-3 text-right">Duels</th>
               <th className="px-3 text-right">V / N / D</th>
+              <th className="px-3 text-right" title="Moyenne sur tous ses passages, chargement exclu">Arrivée moy.</th>
+              <th className="px-3 text-right">tok/s moy.</th>
               <th className="px-3 text-right">Attendu</th>
             </tr>
           </thead>
@@ -104,7 +106,7 @@ export default function Ranking() {
                     <span className="font-semibold">{shortModel(r.model)}</span>
                     {r.params_b != null && <span className="ml-2 font-mono text-xs text-sourd">{r.params_b} Md</span>}
                   </td>
-                  <td className="w-2/5 px-3 py-3">
+                  <td className="w-1/3 px-3 py-3">
                     <div className="flex items-center gap-3">
                       <span className="w-12 font-mono font-bold tabular-nums">{r.elo}</span>
                       <div className="h-2 flex-1 overflow-hidden rounded bg-ligne">
@@ -119,6 +121,8 @@ export default function Ranking() {
                   <td className="px-3 py-3 text-right font-mono text-sourd">
                     {r.wins} / {r.ties} / {r.losses}
                   </td>
+                  <td className="px-3 py-3 text-right font-mono">{r.arrival_avg != null ? `${r.arrival_avg.toFixed(1)} s` : "—"}</td>
+                  <td className="px-3 py-3 text-right font-mono">{r.tok_s_avg ?? "—"}</td>
                   <td className="rounded-r-md px-3 py-3 text-right font-mono">
                     {r.expected_rank ?? "—"}
                     {diff !== 0 && (
@@ -136,7 +140,7 @@ export default function Ranking() {
 
       <section className="flex flex-col gap-2">
         <h2 className="font-mono text-xs uppercase tracking-widest text-sourd">
-          {source === "auto" ? "Verdicts du juge" : "Tes votes"} ({shown.length})
+          {source === "auto" ? "Courses" : "Tes votes"} ({shown.length})
         </h2>
         {shown.map((d) => (
           <a

@@ -21,8 +21,9 @@ class FakeConn:
     kind = "openai"
     base_url = "http://fake"
 
-    def __init__(self, name="fake", delay=0.005, fail=(), slow=()):
+    def __init__(self, name="fake", delay=0.005, fail=(), slow=(), speeds=None):
         self.name, self.delay, self.fail, self.slow = name, delay, set(fail), set(slow)
+        self.speeds = speeds or {}  # modèle → durée de génération annoncée (s)
         self.calls: list[str] = []
         self.active = 0
         self.max_active = 0
@@ -46,9 +47,11 @@ class FakeConn:
             for w in words:
                 await asyncio.sleep(10 if model in self.slow else self.delay)
                 yield Chunk(w + " ")
-            yield Done(
-                Metrics(tokens=len(words), finish_reason="stop"), "".join(w + " " for w in words)
+            gen = self.speeds.get(model, 1.0)
+            metrics = Metrics(
+                tokens=len(words), finish_reason="stop", gen_s=gen, tok_s=len(words) / gen
             )
+            yield Done(metrics, "".join(w + " " for w in words))
         finally:
             self.active -= 1
 

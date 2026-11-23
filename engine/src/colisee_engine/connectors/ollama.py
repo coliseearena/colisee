@@ -77,10 +77,6 @@ class OllamaConnector:
             body["options"] = options
         if opts.think is not None:
             body["think"] = opts.think
-        if opts.json:
-            body["format"] = "json"
-        if opts.keep_alive is not None:
-            body["keep_alive"] = opts.keep_alive
 
         sw, text, reasoning, final = Stopwatch(), [], [], None
         async with self._http.stream("POST", "/api/chat", json=body) as r:

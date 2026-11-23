@@ -252,9 +252,9 @@ def _elo(category: str, source: str) -> int:
     from colisee_engine.elo import compute
 
     ranking, _ = compute(_db().votes(source), category)
-    print("Classement Colisée (juge)" if source == "auto" else "Ton classement (votes)")
+    print("Classement Colisée (rapidité)" if source == "auto" else "Ton classement (votes)")
     if not ranking:
-        print("rien pour l'instant" if source == "auto" else "aucun vote : colisee vote <id> <A|…>")
+        print("aucun combat fini" if source == "auto" else "aucun vote : colisee vote <id> <A|…>")
         return 0
     print(f"{'#':>2} {'modèle':<30} {'ELO':>5} {'duels':>5}  V/N/D   mauvais")
     for i, r in enumerate(ranking, 1):
@@ -271,38 +271,6 @@ def _duels(limit: int) -> int:
         res = f"👑 {v['winner']}" if v["outcome"] == "gagnant" else v["outcome"].replace("_", " ")
         print(f"{v['fight_id']}  {v['category']:<9} {res:<36} « {v['prompt'][:40]} »")
     return 0
-
-
-async def _judge(ids: list[str], all_: bool) -> int:
-    from colisee_engine.connectors import Registry
-    from colisee_engine.judge import judge_fight
-
-    db, reg = _db(), Registry.from_env()
-    targets = db.fights_without_verdict() if all_ else ids
-    code = 0
-    try:
-        for fid in targets:
-            f = db.get_fight(fid)
-            if f is None:
-                print(f"{fid} : combat inconnu", file=sys.stderr)
-                code = 1
-                continue
-            db.set_verdict(fid, "en_cours")
-            try:
-                v = await judge_fight(reg, f)
-            except Exception as e:
-                db.set_verdict(fid, "erreur", error=str(e))
-                print(f"{fid} : erreur du juge : {e}", file=sys.stderr)
-                code = 1
-                continue
-            db.set_verdict(fid, "termine", error=None, **v)
-            models = {e["slot"]: e["model"] for e in f["entries"]}
-            res = f"👑 {models[v['winner_slot']]}" if v["winner_slot"] else v["outcome"]
-            notes = " ".join(f"{models[s_]}={n:g}" for s_, n in v["scores"].items())
-            print(f"{fid} [{v['judge']}] {res} · {notes}\n   {v['reason']}")
-    finally:
-        await reg.aclose()
-    return code
 
 
 async def _models(as_json: bool) -> int:
@@ -414,9 +382,6 @@ def main(argv: list[str] | None = None) -> int:
     elo = sub.add_parser("elo", help="classement ELO (Colisée ou perso)")
     elo.add_argument("--cat", default="tous")
     elo.add_argument("--source", default="auto", choices=["auto", "votes"])
-    jg = sub.add_parser("judge", help="fait juger des combats par le juge de Colisée")
-    jg.add_argument("ids", nargs="*")
-    jg.add_argument("--all", action="store_true", help="tous les combats pas encore jugés")
     duels = sub.add_parser("duels", help="historique des votes")
     duels.add_argument("-n", type=int, default=20)
     sub.add_parser("version", help="affiche la version")
@@ -435,8 +400,6 @@ def main(argv: list[str] | None = None) -> int:
         return _vote(args.id, args.choice, args.cat)
     if args.cmd == "elo":
         return _elo(args.cat, args.source)
-    if args.cmd == "judge":
-        return asyncio.run(_judge(args.ids, args.all))
     if args.cmd == "duels":
         return _duels(args.n)
     if args.cmd == "resume":

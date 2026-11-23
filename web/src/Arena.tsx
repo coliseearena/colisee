@@ -43,6 +43,7 @@ export default function Arena({ id, initialSpeed = 1, initialAlign = false }: {
         if (closed) return;
         setFight(f);
         if (FINAL.has(f.status)) {
+          if (f.vote?.outcome === "delegue") setAlign(true);
           startReplay();
           return;
         }
@@ -249,7 +250,10 @@ export default function Arena({ id, initialSpeed = 1, initialAlign = false }: {
           fight={fight}
           positions={display.map((i, pos) => ({ slot: fight.entries[i].slot, pos: pos + 1, ok: fight.entries[i].status === "termine" }))}
           verdict={verdict}
-          onVoted={(r) => setFight((f) => (f ? { ...f, vote: r.vote, reveal: r.reveal, category: r.vote.category } : f))}
+          onVoted={(r) => {
+            if (r.vote.outcome === "delegue") setAlign(true);
+            setFight((f) => (f ? { ...f, vote: r.vote, reveal: r.reveal, category: r.vote.category } : f));
+          }}
         />
       )}
       {vote && <VerdictPanel fight={fight} />}
@@ -543,11 +547,7 @@ function VoteBar(props: {
 }) {
   const { fight, positions, verdict, onVoted } = props;
   const ready = verdict?.status === "termine";
-  const judgeLabel = ready
-    ? "Laisser Colisée choisir"
-    : verdict?.status === "erreur"
-      ? "Juge indisponible"
-      : "Colisée délibère…";
+  const judgeLabel = "Laisser Colisée choisir (le plus rapide)";
   const [category, setCategory] = useState(fight.category || "general");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -588,8 +588,8 @@ function VoteBar(props: {
         type="button"
         disabled={busy || !ready}
         onClick={() => send("delegue")}
-        title="Ne pas voter : le juge de Colisée a noté les réponses à l'aveugle"
-        className={`rounded-md border px-3 py-1.5 ${ready ? "border-brique text-brique hover:bg-brique/10" : "border-ligne text-sourd"} ${!ready && verdict?.status !== "erreur" ? "animate-pulse" : ""}`}
+        title="Ne pas voter : Colisée couronne le premier arrivé (chargement exclu)"
+        className={`rounded-md border px-3 py-1.5 ${ready ? "border-brique text-brique hover:bg-brique/10" : "border-ligne text-sourd"}`}
       >
         {judgeLabel}
       </button>
@@ -610,44 +610,31 @@ function VoteBar(props: {
 
 function VerdictPanel({ fight }: { fight: Fight }) {
   const v = fight.verdict;
-  if (!v) return null;
-  if (v.status !== "termine") {
-    return (
-      <div className="rounded-lg border border-ligne bg-carte px-4 py-3 text-sm text-sourd">
-        {v.status === "erreur" ? `Le juge n'a pas pu rendre de verdict : ${v.error ?? ""}` : "Le juge de Colisée délibère…"}
-      </div>
-    );
-  }
+  if (!v || v.status !== "termine") return null;
   const name = (slot: string) => shortModel(fight.entries.find((e) => e.slot === slot)?.model ?? slot);
   const res =
     v.outcome === "gagnant" && v.winner_slot
-      ? `Choix de Colisée : ${name(v.winner_slot)}`
-      : v.outcome === "egalite"
-        ? "Choix de Colisée : égalité"
-        : "Choix de Colisée : tous mauvais";
+      ? `Choix de Colisée : ${name(v.winner_slot)}, le plus rapide`
+      : "Choix de Colisée : ex æquo";
   const agree =
     fight.vote && fight.vote.outcome !== "delegue"
       ? fight.vote.outcome === v.outcome && fight.vote.winner_slot === v.winner_slot
       : null;
   return (
-    <div className="flex flex-col gap-1 rounded-lg border border-brique/50 bg-carte px-4 py-3 text-sm">
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <span className="font-semibold text-brique">{res}</span>
-        <span className="font-mono text-xs text-sourd">
-          {Object.entries(v.scores ?? {})
-            .sort((a, b) => b[1] - a[1])
-            .map(([s, n]) => `${name(s)} ${n}/10`)
-            .join(" · ")}
+    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-lg border border-brique/50 bg-carte px-4 py-3 text-sm">
+      <span className="font-semibold text-brique">{res}</span>
+      <span className="font-mono text-xs text-sourd">
+        arrivée (chargement exclu) :{" "}
+        {Object.entries(v.scores ?? {})
+          .sort((a, b) => a[1] - b[1])
+          .map(([s, t]) => `${name(s)} ${t.toFixed(1)} s`)
+          .join(" · ")}
+      </span>
+      {agree !== null && (
+        <span className={agree ? "text-vert" : "text-sourd"}>
+          {agree ? "ton vote va au plus rapide" : "ton vote préfère un autre que le plus rapide"}
         </span>
-        {agree !== null && (
-          <span className={agree ? "text-vert" : "text-sourd"}>{agree ? "même avis que toi" : "avis différent du tien"}</span>
-        )}
-      </div>
-      {v.reason && <p className="text-sourd">« {v.reason} »</p>}
-      <p className="font-mono text-[11px] text-sourd">
-        juge : {v.judge ? shortModel(v.judge) : "?"} · un juge LLM est moins fiable qu'un test automatique
-        {v.conflict ? " · ⚠ le juge participe à ce combat" : ""}
-      </p>
+      )}
     </div>
   );
 }

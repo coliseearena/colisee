@@ -40,8 +40,6 @@ class GenOptions:
     seed: int | None = None
     max_tokens: int | None = None
     think: bool | None = None  # None = comportement par défaut du modèle
-    json: bool = False  # réponse JSON contrainte (juge)
-    keep_alive: str | None = None  # Ollama : durée de maintien en mémoire après la requête
 
 
 @dataclass(frozen=True)

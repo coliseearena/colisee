@@ -101,19 +101,16 @@ API : `POST /v1/fights`, `GET /v1/fights[/{id}]`, `GET /v1/fights/{id}/events` (
   (ignore le chargement), Plein écran (F).
 - **Démo** : `#/combat/<id>?x=2&depart=1` lance la course en ×2, départ au 1er token.
 
-## Le juge de Colisée et les deux classements
+## Les deux classements
 
-Après chaque combat, un **juge** (un modèle local) note les réponses de 0 à 10, à l'aveugle : réponses
-anonymes, ordre mélangé, sans la réflexion des modèles, sortie JSON contrainte. Meilleure note →
-gagnant ; ex æquo → égalité ; toutes ≤ 3 → tous mauvais. Juge = `COLISEE_JUDGE` (ex.
-`ollama/gpt-oss:20b`), sinon le plus gros modèle installé ; il est déchargé 1 min après usage.
-Signalé « partie prenante » s'il combat lui-même. `COLISEE_AUTO_JUDGE=0` le désactive.
-
-- **Classement Colisée** : ELO tiré des verdicts du juge. Tu n'as pas besoin de voter.
-- **Mon classement** : ELO tiré de tes votes. Le bouton « Laisser Colisée choisir » révèle le
-  verdict sans compter de vote perso.
-- Un juge LLM est moins fiable qu'un test automatique, et c'est affiché comme tel.
-- CLI : `colisee judge <id>…|--all`, `colisee elo --source auto|votes`.
+- **Classement Colisée** (par défaut) : la rapidité. À chaque combat, le premier arrivé bat les
+  autres. L'arrivée se mesure du premier au dernier token, chargement exclu, puisqu'il dépend de ce
+  qui était déjà en mémoire. Aucun modèle ne note les réponses. Colonnes arrivée moyenne et tok/s
+  moyen (hors combats en parallèle, où les modèles se partagent la machine).
+- **Mon classement** : la qualité selon tes votes à l'aveugle. Voter est facultatif : « Laisser
+  Colisée choisir (le plus rapide) » révèle les noms et couronne le premier arrivé, sans compter de
+  vote perso.
+- CLI : `colisee elo --source auto|votes`.
 
 ## Vote à l'aveugle et classement
 

@@ -224,16 +224,31 @@ class DB:
             v["conflict"] = bool(v["conflict"])
         return v
 
-    def fights_without_verdict(self) -> list[str]:
-        rows = self._x(
-            "SELECT f.id FROM fights f LEFT JOIN verdicts v ON v.fight_id=f.id"
-            " WHERE f.status IN ('termine','erreur') AND (v.id IS NULL OR v.status='erreur')"
-            " ORDER BY f.created_at"
-        ).fetchall()
-        return [r["id"] for r in rows]
+    def speed_stats(self) -> dict[str, dict]:
+        """Par modèle : débit moyen (tok/s) et arrivée moyenne (s, chargement exclu).
+
+        Les combats en parallèle sont exclus : les modèles s'y partagent la machine, leur débit
+        n'est pas le leur (ils comptent quand même dans le classement, à armes égales).
+        """
+        acc: dict[str, list[tuple[float, float]]] = {}
+        for r in self._x(
+            "SELECT e.model, e.metrics FROM entries e JOIN fights f ON f.id=e.fight_id"
+            " WHERE e.status='termine' AND COALESCE(f.mode, '') != 'parallele'"
+        ).fetchall():
+            m = json.loads(r["metrics"] or "{}")
+            if m.get("tok_s") is not None:
+                acc.setdefault(r["model"], []).append((m["tok_s"], m.get("gen_s") or 0.0))
+        return {
+            model: {
+                "tok_s_avg": round(sum(t for t, _ in v) / len(v), 1),
+                "arrival_avg": round(sum(g for _, g in v) / len(v), 2),
+                "runs": len(v),
+            }
+            for model, v in acc.items()
+        }
 
     def votes(self, source: str = "votes") -> list[dict]:
-        """Votes (ou verdicts du juge) chronologiques, avec les modèles terminés de chaque combat.
+        """Votes (ou choix de Colisée) chronologiques, avec les modèles terminés de chaque combat.
 
         Les votes « delegue » (laisser Colisée choisir) ne comptent pas dans le classement perso.
         """
