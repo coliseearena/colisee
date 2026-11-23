@@ -1,23 +1,29 @@
 import { useEffect, useState } from "react";
+import Arena from "./Arena";
+import Home from "./Home";
 
-// Écran d'attente : l'arène arrive à l'étape 5. Ici on vérifie seulement que le moteur répond.
+// Routage par le hash : #/ (accueil) et #/combat/<id> (l'arène).
 export default function App() {
-  const [version, setVersion] = useState<string | null>(null);
-
+  const [hash, setHash] = useState(location.hash || "#/");
   useEffect(() => {
-    fetch("/v1/version")
-      .then((r) => r.json())
-      .then((d: { version: string }) => setVersion(d.version))
-      .catch(() => setVersion(null));
+    const on = () => setHash(location.hash || "#/");
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
   }, []);
-
+  const go = (h: string) => {
+    location.hash = h;
+  };
+  // Options de démo : #/combat/<id>?x=2&depart=1 (vitesse ×2, départ au 1er token).
+  const m = hash.match(/^#\/combat\/([\w-]+)(?:\?(.*))?/);
+  if (!m) return <Home go={go} />;
+  const q = new URLSearchParams(m[2] ?? "");
+  const x = Number(q.get("x"));
   return (
-    <main className="min-h-screen bg-sable text-pierre flex flex-col items-center justify-center gap-4 p-8">
-      <h1 className="text-6xl font-extrabold tracking-tight">Colisée</h1>
-      <p className="text-xl text-brique font-semibold">L'arène des modèles locaux</p>
-      <p className="font-mono text-sm text-or">
-        {version ? `moteur v${version} en ligne` : "moteur injoignable"}
-      </p>
-    </main>
+    <Arena
+      key={m[1]}
+      id={m[1]}
+      initialSpeed={[1, 2, 4, 8].includes(x) ? x : 1}
+      initialAlign={q.get("depart") === "1"}
+    />
   );
 }

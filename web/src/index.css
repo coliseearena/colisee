@@ -1,8 +1,37 @@
 @import "tailwindcss";
 
+/* Arène de nuit : pierre sombre, brique et or (palette Colisée de la fiche produit). */
 @theme {
-  --color-sable: #f3eee5;
-  --color-pierre: #231a14;
-  --color-brique: #b04a22;
-  --color-or: #8a6d1f;
+  --color-fond: #15100c;
+  --color-carte: #1d1611;
+  --color-encre: #f0e7dd;
+  --color-sourd: #ab9c8e;
+  --color-ligne: #3a2f26;
+  --color-brique: #ef7a4c;
+  --color-or: #d8b55a;
+  --color-vert: #7fc98f;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+
+html,
+body {
+  background: var(--color-fond);
+  color: var(--color-encre);
+}
+
+@keyframes confetti {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)); opacity: 0; }
+}
+@keyframes crown-in {
+  0% { transform: translateY(-14px) scale(.6); opacity: 0; }
+  60% { transform: translateY(2px) scale(1.08); opacity: 1; }
+  100% { transform: translateY(0) scale(1); }
+}
+@keyframes blink { 50% { opacity: 0; } }
+.caret::after { content: "▍"; color: var(--color-brique); animation: blink 1s steps(1) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }

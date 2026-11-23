@@ -1,0 +1,170 @@
+import { useEffect, useState } from "react";
+import { api, gb, type FightSummary, type ModelInfo } from "./api";
+
+const STATUS: Record<string, string> = {
+  termine: "terminé",
+  en_cours: "en cours",
+  en_attente: "en attente",
+  annule: "annulé",
+  erreur: "erreur",
+  interrompu: "interrompu",
+};
+
+export default function Home({ go }: { go: (hash: string) => void }) {
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [prompt, setPrompt] = useState(
+    "Écris une fonction Python est_palindrome(s) qui ignore la casse et les espaces. Code seul.",
+  );
+  const [noThink, setNoThink] = useState(true);
+  const [maxTokens, setMaxTokens] = useState(300);
+  const [recent, setRecent] = useState<FightSummary[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.models().then((d) => setModels(d.models)).catch((e) => setError(String(e.message ?? e)));
+    api.fights().then(setRecent).catch(() => {});
+  }, []);
+
+  const toggle = (ref: string) =>
+    setPicked((p) => (p.includes(ref) ? p.filter((x) => x !== ref) : p.length < 4 ? [...p, ref] : p));
+
+  async function launch() {
+    setBusy(true);
+    setError(null);
+    try {
+      const { id } = await api.create({
+        models: picked,
+        prompt,
+        max_tokens: maxTokens,
+        think: noThink ? false : null,
+      });
+      go(`#/combat/${id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-5xl px-5 py-8 flex flex-col gap-8">
+      <header className="flex items-center gap-4">
+        <Crest />
+        <div>
+          <h1 className="text-5xl font-black tracking-tight">Colisée</h1>
+          <p className="text-brique text-lg font-semibold">L'arène des modèles locaux</p>
+        </div>
+      </header>
+
+      <section className="rounded-lg border border-ligne bg-carte p-5 flex flex-col gap-5">
+        <h2 className="font-mono text-xs uppercase tracking-widest text-sourd">Nouveau combat</h2>
+        <div>
+          <p className="mb-2 text-sm text-sourd">Combattants : 2 à 4 ({picked.length}/4)</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {models.map((m) => {
+              const on = picked.includes(m.ref);
+              const slot = on ? "ABCD"[picked.indexOf(m.ref)] : null;
+              return (
+                <button
+                  key={m.ref}
+                  type="button"
+                  onClick={() => toggle(m.ref)}
+                  aria-pressed={on}
+                  className={`flex items-center gap-3 rounded-md border px-3 py-2 text-left transition ${
+                    on ? "border-brique bg-brique/10" : "border-ligne hover:border-sourd"
+                  }`}
+                >
+                  <span
+                    className={`grid size-7 place-content-center rounded font-mono text-sm ${
+                      on ? "bg-brique text-carte" : "border border-ligne text-sourd"
+                    }`}
+                  >
+                    {slot ?? "+"}
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block truncate font-semibold">{m.name}</span>
+                    <span className="block font-mono text-xs text-sourd">
+                      {m.backend} · {[m.parameter_size, m.quantization].filter(Boolean).join(" ")}{" "}
+                      · {gb(m.size_bytes)}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+            {!models.length && !error && <p className="text-sourd">Recherche des modèles…</p>}
+          </div>
+        </div>
+        <label className="flex flex-col gap-2">
+          <span className="text-sm text-sourd">L'épreuve</span>
+          <textarea
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            rows={3}
+            className="rounded-md border border-ligne bg-fond p-3 font-mono text-sm"
+          />
+        </label>
+        <div className="flex flex-wrap items-center gap-5 text-sm">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={noThink} onChange={(e) => setNoThink(e.target.checked)} />
+            Sans réflexion
+          </label>
+          <label className="flex items-center gap-2">
+            Tokens max
+            <input
+              type="number"
+              min={16}
+              max={4096}
+              value={maxTokens}
+              onChange={(e) => setMaxTokens(Number(e.target.value))}
+              className="w-20 rounded border border-ligne bg-fond px-2 py-1 font-mono"
+            />
+          </label>
+          <span className="text-sourd">Température 0 · seed 42 · mêmes réglages pour tous</span>
+          <button
+            type="button"
+            disabled={picked.length < 2 || !prompt.trim() || busy}
+            onClick={launch}
+            className="ml-auto rounded-md bg-brique px-5 py-2.5 font-bold text-carte disabled:opacity-40"
+          >
+            Lancer le combat
+          </button>
+        </div>
+        {error && <p className="text-sm text-red-400">{error}</p>}
+      </section>
+
+      {recent.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="font-mono text-xs uppercase tracking-widest text-sourd">Derniers combats</h2>
+          {recent.map((f) => (
+            <a
+              key={f.id}
+              href={`#/combat/${f.id}`}
+              className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-md border border-ligne bg-carte px-4 py-3 hover:border-sourd"
+            >
+              <span className="font-mono text-xs text-sourd">{STATUS[f.status] ?? f.status}</span>
+              <span className="flex-1 min-w-0 truncate">{f.prompt}</span>
+              <span className="w-full truncate font-mono text-xs text-sourd">
+                {f.models.replaceAll("ollama/", "")}
+              </span>
+            </a>
+          ))}
+        </section>
+      )}
+    </div>
+  );
+}
+
+export function Crest({ size = 56 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+      <rect width="64" height="64" rx="12" fill="var(--color-brique)" />
+      <path d="M10 46h44v6H10z" fill="var(--color-carte)" />
+      <g fill="var(--color-carte)">
+        <path d="M12 24h40v4H12z" />
+        <path d="M14 28h6v18h-6zM25 28h6v18h-6zM36 28h6v18h-6zM47 28h4v18h-4z" opacity=".9" />
+      </g>
+      <path d="M20 12c4 6 20 6 24 0" fill="none" stroke="var(--color-or)" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}

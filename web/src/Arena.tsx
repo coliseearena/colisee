@@ -1,0 +1,427 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, FINAL, gb, type Entry, type Fight, type TimelineItem } from "./api";
+import { laneAt, raceDuration, winner, type Lane } from "./race";
+
+type View = "live" | "replay";
+const SPEEDS = [1, 2, 4, 8];
+// Une colonne par modèle sur grand écran ; empilées sur téléphone.
+const COLS: Record<number, string> = { 2: "lg:grid-cols-2", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" };
+
+export default function Arena({ id, initialSpeed = 1, initialAlign = false }: {
+  id: string;
+  initialSpeed?: number;
+  initialAlign?: boolean;
+}) {
+  const [fight, setFight] = useState<Fight | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useState<View>("live");
+  const [T, setT] = useState(0); // horloge de la course (ms)
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(initialSpeed);
+  const [align, setAlign] = useState(initialAlign);
+  const [, tick] = useState(0);
+  const liveStart = useRef<Record<string, number>>({});
+
+  // Chargement + direct (SSE) tant que le combat n'est pas fini.
+  useEffect(() => {
+    let es: EventSource | null = null;
+    let closed = false;
+    api
+      .fight(id)
+      .then((f) => {
+        if (closed) return;
+        setFight(f);
+        if (FINAL.has(f.status)) {
+          startReplay();
+          return;
+        }
+        es = new EventSource(`/v1/fights/${id}/events`);
+        const on = (name: string, fn: (d: Record<string, unknown>) => void) =>
+          es!.addEventListener(name, (ev) => fn(JSON.parse((ev as MessageEvent).data)));
+        on("entry.start", (d) => {
+          liveStart.current[d.slot as string] = performance.now();
+          patch(d.slot as string, (e) => ({ ...e, status: "en_cours", timeline: [] }));
+        });
+        on("token", (d) =>
+          patch(d.slot as string, (e) => ({
+            ...e,
+            timeline: [...(e.timeline ?? []), [d.t, d.kind, d.text] as TimelineItem],
+          })),
+        );
+        on("entry.done", (d) =>
+          patch(d.slot as string, (e) => ({
+            ...e,
+            status: "termine",
+            metrics: d.metrics as Entry["metrics"],
+            hardware: d.hardware as Entry["hardware"],
+          })),
+        );
+        on("entry.error", (d) => patch(d.slot as string, (e) => ({ ...e, status: "erreur", error: String(d.error) })));
+        on("fight.status", (d) => {
+          setFight((f) => (f ? { ...f, status: String(d.status), mode: (d.mode as string) ?? f.mode } : f));
+          if (FINAL.has(String(d.status))) {
+            es?.close();
+            api.fight(id).then((full) => {
+              setFight(full);
+              startReplay();
+            });
+          }
+        });
+      })
+      .catch((e) => setError(String(e.message ?? e)));
+    return () => {
+      closed = true;
+      es?.close();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  const patch = (slot: string, fn: (e: Entry) => Entry) =>
+    setFight((f) => (f ? { ...f, entries: f.entries.map((e) => (e.slot === slot ? fn(e) : e)) } : f));
+
+  const startReplay = useCallback(() => {
+    setView("replay");
+    setT(0);
+    setPlaying(true);
+  }, []);
+
+  const duration = useMemo(() => (fight ? raceDuration(fight.entries, align) : 0), [fight, align]);
+
+  // Horloge : rejoue à vitesse réelle (×speed) ; en direct, rafraîchit les chronos.
+  useEffect(() => {
+    let raf = 0;
+    let last = performance.now();
+    const loop = (now: number) => {
+      const dt = now - last;
+      last = now;
+      if (view === "replay" && playing) {
+        setT((t) => {
+          const next = t + dt * speed;
+          if (next >= duration + 400) {
+            setPlaying(false);
+            return duration + 400;
+          }
+          return next;
+        });
+      } else if (view === "live") tick((n) => n + 1);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [view, playing, speed, duration]);
+
+  // Raccourcis : F plein écran, Espace pause, R rejouer.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+      if (e.key === "f" || e.key === "F") toggleFullscreen();
+      if (e.key === " " && view === "replay") {
+        e.preventDefault();
+        setPlaying((p) => !p);
+      }
+      if ((e.key === "r" || e.key === "R") && fight && FINAL.has(fight.status)) startReplay();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view, fight, startReplay]);
+
+  if (error) return <p className="p-8 text-red-400">{error}</p>;
+  if (!fight) return <p className="p-8 text-sourd">Ouverture de l'arène…</p>;
+
+  const lanes: Lane[] = fight.entries.map((e) => {
+    if (view === "replay") return laneAt(e, T, align);
+    const start = liveStart.current[e.slot];
+    const liveT = e.status === "en_cours" && start ? performance.now() - start : Infinity;
+    return laneAt(e, liveT, false);
+  });
+  const raceOver = view === "replay" && T >= duration;
+  const champ = view === "replay" ? winner(fight.entries, align) : null;
+  const champLane = lanes.find((l) => l.slot === champ);
+  const crowned = Boolean(champLane?.finished);
+  const order = [...lanes].filter((l) => l.finished).sort((a, b) => a.finishMs - b.finishMs);
+  const maxRate = Math.max(20, ...fight.entries.map((e) => (e.metrics?.tok_s ?? 0) * 1.4));
+  const machine = fight.machine;
+  const n = fight.entries.length;
+
+  return (
+    <div className="flex min-h-screen flex-col gap-4 px-4 py-4 lg:h-screen [:fullscreen_&]:px-6 [:fullscreen_&]:py-6">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <a href="#/" className="font-black text-2xl tracking-tight [:fullscreen_&]:hidden">
+          Colisée
+        </a>
+        <p className="order-last w-full truncate text-lg text-sourd sm:order-none sm:w-auto sm:flex-1 sm:min-w-0" title={fight.prompt}>
+          « {fight.prompt} »
+        </p>
+        <Badge>{view === "live" ? statusLabel(fight.status) : raceOver ? "course terminée" : "la course"}</Badge>
+        {fight.mode && <Badge>{fight.mode === "relais" ? "couru en relais" : "couru en parallèle"}</Badge>}
+        <div className="flex items-center gap-2 [:fullscreen_&]:hidden">
+          {view === "replay" && (
+            <>
+              <Btn onClick={() => setPlaying((p) => !p)}>{playing ? "Pause" : "Lecture"}</Btn>
+              <Btn onClick={startReplay}>Rejouer</Btn>
+              <Btn onClick={() => setSpeed((s) => SPEEDS[(SPEEDS.indexOf(s) + 1) % SPEEDS.length])}>
+                ×{speed}
+              </Btn>
+              <Btn onClick={() => setAlign((a) => !a)} active={align}>
+                Départ au 1er token
+              </Btn>
+            </>
+          )}
+          {view === "live" && !FINAL.has(fight.status) && (
+            <Btn onClick={() => api.cancel(fight.id)}>Annuler</Btn>
+          )}
+          <Btn onClick={toggleFullscreen}>Plein écran</Btn>
+        </div>
+      </header>
+
+      {view === "replay" && (
+        <div className="h-1 w-full overflow-hidden rounded bg-ligne" aria-hidden="true">
+          <div className="h-full bg-or" style={{ width: `${duration ? Math.min(100, (T / duration) * 100) : 0}%` }} />
+        </div>
+      )}
+
+      <main className={`grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2 lg:min-h-0 ${COLS[n] ?? ""}`}>
+        {lanes.map((lane, i) => (
+          <Column
+            key={lane.slot}
+            lane={lane}
+            entry={fight.entries[i]}
+            rank={order.findIndex((l) => l.slot === lane.slot) + 1}
+            champion={crowned && lane.slot === champ}
+            maxRate={maxRate}
+            memMax={machine ? (machine.dedicated_gpu ? machine.vram_total : machine.ram_total) : null}
+            live={view === "live"}
+          />
+        ))}
+      </main>
+
+      <footer className="flex flex-wrap gap-x-6 gap-y-1 font-mono text-xs text-sourd">
+        {machine && (
+          <span>
+            {machine.cpu} · {gb(machine.ram_total)} RAM ·{" "}
+            {machine.dedicated_gpu ? `${gb(machine.vram_total)} VRAM` : "sans GPU dédié"}
+          </span>
+        )}
+        <span>
+          temp. {fight.options.temperature} · seed {fight.options.seed} · {fight.options.max_tokens} tokens max
+        </span>
+        {fight.mode === "relais" && view === "replay" && (
+          <span>Relais rejoué en simultané : chaque modèle part de son propre départ, à sa vitesse réelle.</span>
+        )}
+      </footer>
+    </div>
+  );
+}
+
+function Column(props: {
+  lane: Lane;
+  entry: Entry;
+  rank: number;
+  champion: boolean;
+  maxRate: number;
+  memMax: number | null;
+  live: boolean;
+}) {
+  const { lane, entry, rank, champion, maxRate, memMax, live } = props;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lane.content, lane.reasoning]);
+
+  const hw = entry.hardware;
+  const dedicated = Boolean(hw?.gpu_dedicated);
+  const mem = dedicated
+    ? (hw?.placement?.size_vram ?? hw?.vram_peak ?? null)
+    : (hw?.placement?.size ?? hw?.engine_rss_peak ?? null);
+  const memShown = !lane.loading && mem != null;
+  const finalRate = entry.metrics?.tok_s ?? null;
+  const rate = lane.finished ? (finalRate ?? 0) : lane.rate;
+  const [name, tag] = splitModel(lane.model);
+  const waiting = entry.status === "en_attente" || (live && entry.status !== "termine" && !lane.tokens && entry.status !== "en_cours");
+
+  return (
+    <section
+      className={`relative flex min-h-0 flex-col rounded-lg border bg-carte transition-colors ${
+        champion ? "border-or shadow-[0_0_0_1px_var(--color-or),0_0_40px_-10px_var(--color-or)]" : "border-ligne"
+      }`}
+    >
+      {champion && <Crown />}
+      {champion && <Confetti />}
+      <div className="flex items-start gap-3 border-b border-ligne p-3">
+        <span
+          className={`grid size-9 shrink-0 place-content-center rounded font-mono text-lg font-bold ${
+            champion ? "bg-or text-fond" : "bg-ligne text-encre"
+          }`}
+        >
+          {lane.slot}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-lg font-bold leading-tight [:fullscreen_&]:text-xl">{name}</h2>
+          <p className="font-mono text-xs text-sourd">{tag}</p>
+        </div>
+        <StatusChip lane={lane} entry={entry} rank={rank} waiting={waiting} />
+      </div>
+
+      <div className="grid grid-cols-3 gap-3 border-b border-ligne p-3">
+        <Gauge label="tok/s" value={rate ? rate.toFixed(1) : "—"} pct={rate / maxRate} tone="brique" />
+        <Gauge
+          label={dedicated ? "VRAM" : "RAM modèle"}
+          value={memShown ? gb(mem) : "—"}
+          pct={memShown && memMax ? mem! / memMax : 0}
+          tone="or"
+        />
+        <Gauge label="chrono" value={fmtMs(lane.elapsedMs)} pct={null} tone="vert" />
+      </div>
+
+      <div ref={box} className="min-h-48 flex-1 overflow-y-auto lg:min-h-0 p-3 font-mono text-sm leading-relaxed [:fullscreen_&]:text-base">
+        {lane.loading && !waiting && (
+          <p className="animate-pulse text-sourd">{lane.tokens === 0 ? "chargement du modèle…" : ""}</p>
+        )}
+        {waiting && <p className="text-sourd">attend son tour…</p>}
+        {lane.reasoning && (
+          <p className="mb-3 whitespace-pre-wrap border-l-2 border-ligne pl-2 text-xs italic text-sourd">
+            {lane.reasoning}
+          </p>
+        )}
+        <p className={`whitespace-pre-wrap ${!lane.finished && lane.tokens ? "caret" : ""}`}>{lane.content}</p>
+        {entry.error && <p className="mt-2 text-red-400">{entry.error}</p>}
+      </div>
+
+      <div className="flex justify-between border-t border-ligne px-3 py-2 font-mono text-xs text-sourd">
+        <span>{lane.finished && entry.metrics ? entry.metrics.tokens : lane.tokens} tokens</span>
+        <span>
+          {entry.metrics?.ttft_s != null && lane.finished ? `1er token ${entry.metrics.ttft_s.toFixed(2)} s` : ""}
+        </span>
+        <span>{placementLabel(entry)}</span>
+      </div>
+    </section>
+  );
+}
+
+function Gauge(p: { label: string; value: string; pct: number | null; tone: "brique" | "or" | "vert" }) {
+  const color = { brique: "bg-brique", or: "bg-or", vert: "bg-vert" }[p.tone];
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="font-mono text-[10px] uppercase tracking-widest text-sourd">{p.label}</span>
+      <span className="font-mono text-xl font-bold tabular-nums leading-none [:fullscreen_&]:text-2xl">{p.value}</span>
+      {p.pct !== null && (
+        <div className="h-1.5 overflow-hidden rounded bg-ligne">
+          <div
+            className={`h-full ${color} transition-[width] duration-300 ease-out`}
+            style={{ width: `${Math.max(0, Math.min(1, p.pct)) * 100}%` }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StatusChip({ lane, entry, rank, waiting }: { lane: Lane; entry: Entry; rank: number; waiting: boolean }) {
+  let txt = "écrit";
+  let cls = "border-brique text-brique";
+  if (entry.status === "erreur") [txt, cls] = ["erreur", "border-red-400 text-red-400"];
+  else if (entry.status === "annule") [txt, cls] = ["annulé", "border-ligne text-sourd"];
+  else if (waiting) [txt, cls] = ["en attente", "border-ligne text-sourd"];
+  else if (lane.finished) [txt, cls] = [rank === 1 ? "1er" : `${rank}e`, rank === 1 ? "border-or text-or" : "border-ligne text-encre"];
+  else if (lane.loading) [txt, cls] = ["chargement", "border-ligne text-sourd"];
+  return <span className={`shrink-0 rounded border px-2 py-1 font-mono text-xs ${cls}`}>{txt}</span>;
+}
+
+function Crown() {
+  return (
+    <svg
+      viewBox="0 0 64 40"
+      className="absolute -top-7 left-1/2 z-10 w-16 -translate-x-1/2 drop-shadow-[0_2px_6px_rgba(0,0,0,.6)]"
+      style={{ animation: "crown-in .6s ease-out both" }}
+      role="img"
+      aria-label="Vainqueur"
+    >
+      <path d="M6 34 L10 10 L22 22 L32 4 L42 22 L54 10 L58 34 Z" fill="var(--color-or)" stroke="#8a6d1f" strokeWidth="2" strokeLinejoin="round" />
+      <rect x="6" y="32" width="52" height="6" rx="2" fill="#b8932f" />
+      <circle cx="32" cy="22" r="3" fill="var(--color-brique)" />
+    </svg>
+  );
+}
+
+function Confetti() {
+  // Sobre : une seule salve de 28 éclats, or et brique, qui retombe en 1,6 s.
+  const bits = useMemo(
+    () =>
+      Array.from({ length: 28 }, (_, i) => ({
+        dx: `${(Math.random() - 0.5) * 320}px`,
+        dy: `${60 + Math.random() * 220}px`,
+        rot: `${(Math.random() - 0.5) * 720}deg`,
+        delay: `${Math.random() * 0.2}s`,
+        color: i % 3 ? "var(--color-or)" : "var(--color-brique)",
+        w: 4 + Math.random() * 5,
+      })),
+    [],
+  );
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center" aria-hidden="true">
+      {bits.map((b, i) => (
+        <span
+          key={i}
+          className="absolute top-0 rounded-[1px]"
+          style={
+            {
+              width: b.w,
+              height: b.w * 1.6,
+              background: b.color,
+              "--dx": b.dx,
+              "--dy": b.dy,
+              "--rot": b.rot,
+              animation: `confetti 1.6s cubic-bezier(.2,.6,.4,1) ${b.delay} both`,
+            } as React.CSSProperties
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
+function Badge({ children }: { children: React.ReactNode }) {
+  return <span className="rounded border border-ligne px-2 py-1 font-mono text-xs text-sourd">{children}</span>;
+}
+
+function Btn(p: { onClick: () => void; children: React.ReactNode; active?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={p.onClick}
+      className={`rounded-md border px-3 py-1.5 text-sm ${
+        p.active ? "border-or text-or" : "border-ligne text-encre hover:border-sourd"
+      }`}
+    >
+      {p.children}
+    </button>
+  );
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(() => {});
+}
+
+function fmtMs(ms: number): string {
+  if (!Number.isFinite(ms)) return "—";
+  return `${(ms / 1000).toFixed(1)} s`;
+}
+
+function splitModel(ref: string): [string, string] {
+  const [backend, ...rest] = ref.split("/");
+  const model = rest.join("/") || backend;
+  const [name, tag] = model.split(":");
+  return [name, [tag, backend].filter(Boolean).join(" · ")];
+}
+
+function placementLabel(e: Entry): string {
+  const p = e.hardware?.placement;
+  if (!p) return "";
+  return { gpu: "100 % GPU", partiel: "déborde en RAM", cpu: "100 % CPU" }[p.mode];
+}
+
+function statusLabel(s: string): string {
+  return { en_attente: "en file", en_cours: "en direct", termine: "terminé", annule: "annulé", erreur: "erreur", interrompu: "interrompu" }[s] ?? s;
+}

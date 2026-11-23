@@ -88,6 +88,19 @@ colisee resume <id>            # reprend un combat annulé ou interrompu
 API : `POST /v1/fights`, `GET /v1/fights[/{id}]`, `GET /v1/fights/{id}/events` (SSE),
 `POST /v1/fights/{id}/cancel|resume`, `GET /v1/fights/{a}/compare/{b}`.
 
+## L'arène (interface web)
+
+`colisee serve --web web/dist` puis http://127.0.0.1:8098 : choisir 2 à 4 modèles, lancer.
+
+- **Direct** : chaque colonne écrit en streaming ; jauges tok/s, mémoire du modèle (VRAM avec GPU
+  dédié, sinon RAM) et chrono.
+- **La course** : à la fin, l'arène rejoue les timelines enregistrées en simultané, à vitesse
+  réelle. Un combat en relais (un modèle après l'autre) devient une vraie course côte à côte.
+  Couronne et confettis pour le premier arrivé (le vote viendra à l'étape 6).
+- **Contrôles** : Pause/Lecture (Espace), Rejouer (R), vitesse ×1–×8, « Départ au 1er token »
+  (ignore le chargement), Plein écran (F).
+- **Démo** : `#/combat/<id>?x=2&depart=1` lance la course en ×2, départ au 1er token.
+
 ## Dépôt
 
 ```
@@ -105,4 +118,4 @@ python3 -m venv .venv && .venv/bin/pip install -e "engine[dev]"
 .venv/bin/colisee serve --web web/dist     # http://127.0.0.1:8098
 ```
 
-Statut : étape 4/10 (moteur de combat). Licence Apache-2.0.
+Statut : étape 5/10 (l'arène en direct). Licence Apache-2.0.
