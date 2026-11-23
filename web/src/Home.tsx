@@ -73,6 +73,9 @@ export default function Home({ go }: { go: (hash: string) => void }) {
           <h1 className="text-5xl font-black tracking-tight">Colisée</h1>
           <p className="text-brique text-lg font-semibold">L'arène des modèles locaux</p>
         </div>
+        <a href="#/conseil" className="rounded-md bg-or px-4 py-2 font-semibold text-fond hover:opacity-90">
+          Conseil
+        </a>
         <a href="#/classement" className="rounded-md border border-or px-4 py-2 font-semibold text-or hover:bg-or/10">
           Classement
         </a>

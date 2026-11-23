@@ -128,6 +128,20 @@ colisee pack check mon-pack.yaml     # valide le format et les réponses de réf
 Format et juges : [packs/README.md](packs/README.md). Une épreuve jugée compte dans le classement
 Colisée au score d'abord, à la vitesse ensuite.
 
+## Verdict et conseil
+
+`colisee conseil --gpu` ou la page **Conseil** de l'interface :
+
+- **Quel modèle garder pour quoi** : par usage, le meilleur score aux packs (sinon tes votes, sinon
+  la vitesse), avec l'alternative plus rapide à ≥ 90 % du meilleur score.
+- **Tes modèles** : mémoire et débit mesurés (sinon estimés), et où ils tournent.
+- **À essayer** : modèles du catalogue qui tiennent dans ta mémoire, débit estimé, `ollama pull`.
+- **Et si tu achetais un GPU ?** : pour des GPU de référence, ce qui tiendrait en VRAM et le gain
+  de débit estimé. Estimations : mémoire ≈ paramètres × bits/8 + 0,35 Go ; débit ≈ bande passante
+  ÷ octets lus par token (MoE : paramètres actifs × 1,8), bande passante calibrée sur tes combats.
+- **Deux machines réelles** : `colisee export resultats.json` sur l'une, `colisee import` sur
+  l'autre ; la page Conseil compare alors les débits mesurés.
+
 ## Vote à l'aveugle et classement
 
 Tant que tu n'as pas voté, l'arène masque l'identité des combattants : colonnes mélangées et
@@ -159,4 +173,4 @@ python3 -m venv .venv && .venv/bin/pip install -e "engine[dev]"
 .venv/bin/colisee serve --web web/dist     # http://127.0.0.1:8098
 ```
 
-Statut : étape 7/10 (packs d'épreuves). Licence Apache-2.0.
+Statut : étape 8/10 (verdict et conseil). Licence Apache-2.0.

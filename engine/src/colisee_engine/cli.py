@@ -360,6 +360,75 @@ async def _pack_run(pid: str, models: list[str], mode: str) -> int:
     return await _arena(go)
 
 
+async def _conseil(gpu: bool) -> int:
+    import psutil
+
+    from colisee_engine.advice import advise, gpu_compare, gpu_verdict
+    from colisee_engine.connectors import Registry
+    from colisee_engine.hardware import machine_profile
+
+    reg = Registry.from_env()
+    try:
+        found = await reg.discover()
+        available = psutil.virtual_memory().available
+        for c in reg.connectors.values():
+            if hasattr(c, "loaded_bytes"):
+                available += await c.loaded_bytes()
+    finally:
+        await reg.aclose()
+    a = advise(_db(), machine_profile(), found["models"], available)
+    short = lambda r: r.split("/", 1)[-1] if r else "—"  # noqa: E731
+    print(f"Machine : {a['machine']['cpu']} · {a['available_gb']} Go disponibles"
+          f" · bande passante effective {a['bandwidth_gbs'] or '?'} Go/s")  # fmt: skip
+    print("\nVerdict par usage")
+    for v in a["verdicts"]:
+        line = f"  {v['label']:<18} → {short(v['keep']) if v['keep'] else 'pas encore de données'}"
+        if v["keep"]:
+            line += f"  ({v['why']})"
+        print(line)
+        if v.get("fast"):
+            f = v["fast"]
+            print(
+                f"  {'':<18}   plus rapide : {short(f['model'])}, {f['score']:.0%}, ×{f['speedup']}"
+            )
+    print("\nTes modèles")
+    for m in a["models"]:
+        where = m.get("fit", {}).get("label", "")
+        print(f"  {short(m['ref']):<22} {m['size_gb'] or '?':>5} Go ({m['size_source']})"
+              f"  {m['tok_s'] or '?':>5} tok/s ({m['tok_s_source']})  {where}")  # fmt: skip
+    print("\nÀ essayer (tient sur ta machine)")
+    for s_ in a["suggestions"]:
+        print(f"  {s_['tag']:<22} {s_['size_gb']:>5} Go  ~{s_['tok_s_est'] or '?':>5} tok/s"
+              f"  {', '.join(s_['usages'])}   → {s_['pull']}")  # fmt: skip
+    if gpu:
+        print("\nEt avec un GPU ? (estimations : VRAM, débit ×, plus gros modèle qui tient)")
+        gpus = gpu_compare(a["models"], a["bandwidth_gbs"])
+        for g in gpus:
+            print(f"  {g['nom']:<28} {g['vram_go']:>2} Go  débit ×{g['median_speedup'] or '?':<5}"
+                  f" {g['fits']:>2} modèles en VRAM, jusqu'à {short(g['biggest'])}")  # fmt: skip
+        print("\nSi tu achètes un GPU (estimations)")
+        for v in gpu_verdict(gpus):
+            print(f"  · {v['text']}")
+    return 0
+
+
+def _export(path: str) -> int:
+    from colisee_engine.advice import export_results
+
+    data = export_results(_db())
+    Path(path).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    print(f"{len(data['fights'])} combats, {len(data['machines'])} machine(s) → {path}")
+    return 0
+
+
+def _import(path: str) -> int:
+    from colisee_engine.advice import import_results
+
+    added = import_results(_db(), json.loads(Path(path).read_text(encoding="utf-8")))
+    print(f"importé : {added['fights']} combats, {added['machines']} machine(s)")
+    return 0
+
+
 async def _models(as_json: bool) -> int:
     from colisee_engine.connectors import Registry
 
@@ -480,6 +549,12 @@ def main(argv: list[str] | None = None) -> int:
     prun.add_argument("--mode", default="auto", choices=["auto", "parallele", "relais"])
     pcheck = psub.add_parser("check", help="valide un fichier pack et ses réponses de référence")
     pcheck.add_argument("fichier")
+    cons = sub.add_parser("conseil", help="quel modèle garder pour quoi, et quoi télécharger")
+    cons.add_argument("--gpu", action="store_true", help="et avec un GPU ? (simulation)")
+    exp = sub.add_parser("export", help="exporte tes résultats (pour comparer deux machines)")
+    exp.add_argument("fichier")
+    imp = sub.add_parser("import", help="importe les résultats d'une autre machine")
+    imp.add_argument("fichier")
     sub.add_parser("version", help="affiche la version")
     args = parser.parse_args(argv)
 
@@ -492,6 +567,12 @@ def main(argv: list[str] | None = None) -> int:
         except KeyboardInterrupt:
             print("\ncombat annulé", file=sys.stderr)
             return 130
+    if args.cmd == "conseil":
+        return asyncio.run(_conseil(args.gpu))
+    if args.cmd == "export":
+        return _export(args.fichier)
+    if args.cmd == "import":
+        return _import(args.fichier)
     if args.cmd == "packs":
         return _packs()
     if args.cmd == "pack":

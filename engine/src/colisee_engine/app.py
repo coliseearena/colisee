@@ -13,6 +13,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from colisee_engine import __version__
+from colisee_engine.advice import (
+    advise,
+    export_results,
+    gpu_compare,
+    gpu_verdict,
+    import_results,
+    machines_compare,
+)
 from colisee_engine.connectors import Chunk, ConnectorError, Done, GenOptions, Registry
 from colisee_engine.db import DB
 from colisee_engine.elo import (
@@ -446,6 +454,46 @@ def create_app(
         if rep is None:
             raise HTTPException(404, f"série inconnue : {rid}")
         return rep
+
+    async def _advice(request: Request) -> dict:
+        import psutil
+
+        reg: Registry = request.app.state.registry
+        found = await reg.discover()
+        available = psutil.virtual_memory().available
+        for c in reg.connectors.values():
+            if hasattr(c, "loaded_bytes"):
+                available += await c.loaded_bytes()
+        installed = [m for m in found["models"]]
+        return advise(request.app.state.db, machine_profile(), installed, available)
+
+    @app.get("/v1/conseil")
+    async def conseil(request: Request) -> dict:
+        """Verdict par usage, modèles installés (tient ? débit), suggestions à télécharger."""
+        return await _advice(request)
+
+    @app.get("/v1/conseil/gpu")
+    async def conseil_gpu(request: Request) -> dict:
+        """Et avec un GPU ? Ce qui tiendrait en VRAM et le débit estimé, par GPU de référence."""
+        a = await _advice(request)
+        gpus = gpu_compare(a["models"], a["bandwidth_gbs"])
+        return {"bandwidth_gbs": a["bandwidth_gbs"], "gpus": gpus, "verdict": gpu_verdict(gpus)}
+
+    @app.get("/v1/machines")
+    def machines(request: Request) -> dict:
+        """Machines mesurées (dont les imports) et débit médian de chaque modèle sur chacune."""
+        return machines_compare(request.app.state.db)
+
+    @app.get("/v1/export")
+    def export(request: Request) -> dict:
+        return export_results(request.app.state.db)
+
+    @app.post("/v1/import")
+    def import_(body: dict, request: Request) -> dict:
+        try:
+            return import_results(request.app.state.db, body)
+        except (ValueError, KeyError) as e:
+            raise HTTPException(400, f"export invalide : {e}") from None
 
     if static_dir and static_dir.is_dir():
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="web")
