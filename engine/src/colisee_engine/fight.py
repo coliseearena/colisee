@@ -26,6 +26,7 @@ import psutil
 
 from colisee_engine.connectors import Chunk, Done, GenOptions, Registry
 from colisee_engine.db import DB
+from colisee_engine.elo import CATEGORIES
 from colisee_engine.hardware import machine_profile
 from colisee_engine.measure import measured_stream
 
@@ -46,6 +47,7 @@ class FightSpec:
     max_tokens: int | None = None
     mode: str = "auto"
     think: bool | None = None
+    category: str = "general"
 
     def options(self) -> GenOptions:
         return GenOptions(
@@ -64,6 +66,8 @@ class FightSpec:
             raise ValueError(f"mode inconnu : {self.mode} ({', '.join(MODES)})")
         if not self.prompt.strip():
             raise ValueError("prompt vide")
+        if self.category not in CATEGORIES:
+            raise ValueError(f"catégorie inconnue : {self.category} ({', '.join(CATEGORIES)})")
 
 
 # --- Choix du mode ----------------------------------------------------------------------------
@@ -177,7 +181,7 @@ class Arena:
             if not sep or backend not in self.registry.connectors:
                 raise ValueError(f"modèle attendu sous la forme moteur/modèle : {m}")
         fid = self.db.create_fight(
-            spec.prompt, spec.system, asdict(spec.options()), spec.models, spec.mode
+            spec.prompt, spec.system, asdict(spec.options()), spec.models, spec.mode, spec.category
         )
         self.queue.put_nowait(fid)
         self._publish(fid, "fight.status", {"status": "en_attente"})

@@ -15,6 +15,14 @@ from pydantic import BaseModel, Field
 from colisee_engine import __version__
 from colisee_engine.connectors import Chunk, ConnectorError, Done, GenOptions, Registry
 from colisee_engine.db import DB
+from colisee_engine.elo import (
+    CATEGORIES,
+    CATEGORY_LABELS,
+    OUTCOMES,
+    compute,
+    params_billions,
+    size_rank,
+)
 from colisee_engine.fight import Arena, FightSpec, compare
 from colisee_engine.hardware import db_path, machine_profile
 from colisee_engine.measure import measured_stream
@@ -42,6 +50,28 @@ class FightRequest(BaseModel):
     max_tokens: int | None = Field(default=None, gt=0)
     mode: str = "auto"
     think: bool | None = None
+    category: str = "general"
+
+
+class VoteRequest(BaseModel):
+    outcome: str = Field(description="gagnant | egalite | tous_mauvais")
+    slot: str | None = Field(default=None, description="lettre du gagnant si outcome=gagnant")
+    category: str | None = None
+
+
+def _reveal(db: DB, fid: str, category: str, done: dict[str, str]) -> dict:
+    votes = db.votes()
+    ranking, history = compute(votes, category)
+    vote_id = db.get_vote(fid)["id"]
+    deltas = next((h["deltas"] for h in history if h["vote_id"] == vote_id), {})
+    elo_of = {r.model: round(r.elo) for r in ranking}
+    return {
+        "vote": db.get_vote(fid),
+        "reveal": [
+            {"slot": s, "model": m, "delta": deltas.get(m, 0), "elo": elo_of.get(m)}
+            for s, m in sorted(done.items())
+        ],
+    }
 
 
 def create_app(
@@ -131,6 +161,11 @@ def create_app(
     @app.get("/v1/fights/{fid}")
     def get_fight(fid: str, request: Request, timeline: bool = False) -> dict:
         f = _fight_or_404(request, fid, timeline)
+        f["vote"] = request.app.state.db.get_vote(fid)
+        if f["vote"]:
+            done = {e["slot"]: e["model"] for e in f["entries"] if e["status"] == "termine"}
+            cat = f["vote"]["category"]
+            f["reveal"] = _reveal(request.app.state.db, fid, cat, done)["reveal"]
         if f["machine_id"]:
             f["machine"] = (request.app.state.db.get_machine(f["machine_id"]) or {}).get("profile")
         return f
@@ -177,6 +212,77 @@ def create_app(
     def compare_fights(a: str, b: str, request: Request) -> dict:
         rows = compare(_fight_or_404(request, a), _fight_or_404(request, b))
         return {"identical": all(r["identical"] for r in rows), "models": rows}
+
+    @app.post("/v1/fights/{fid}/vote")
+    def vote(fid: str, req: VoteRequest, request: Request) -> dict:
+        """Vote à l'aveugle. Renvoie la révélation : noms des modèles et points ELO gagnés."""
+        db: DB = request.app.state.db
+        f = _fight_or_404(request, fid)
+        done = {e["slot"]: e["model"] for e in f["entries"] if e["status"] == "termine"}
+        if f["status"] not in ("termine", "erreur") or len(done) < 2:
+            raise HTTPException(409, "il faut un combat fini avec au moins 2 réponses")
+        if req.outcome not in OUTCOMES:
+            raise HTTPException(400, f"résultat attendu : {', '.join(OUTCOMES)}")
+        if req.outcome == "gagnant" and req.slot not in done:
+            raise HTTPException(400, "le gagnant doit être un participant qui a répondu")
+        category = req.category or f.get("category") or "general"
+        if category not in CATEGORIES:
+            raise HTTPException(400, f"catégorie attendue : {', '.join(CATEGORIES)}")
+        slot = req.slot if req.outcome == "gagnant" else None
+        db.set_vote(fid, req.outcome, slot, category)
+        return _reveal(db, fid, category, done)
+
+    @app.delete("/v1/fights/{fid}/vote")
+    def unvote(fid: str, request: Request) -> dict:
+        _fight_or_404(request, fid)
+        return {"deleted": request.app.state.db.delete_vote(fid)}
+
+    @app.get("/v1/elo")
+    async def elo(request: Request, category: str = "tous") -> dict:
+        """Classement personnel (`tous` ou une catégorie), et le rang « attendu » par taille."""
+        if category != "tous" and category not in CATEGORIES:
+            raise HTTPException(400, f"catégorie attendue : tous, {', '.join(CATEGORIES)}")
+        ranking, _ = compute(request.app.state.db.votes(), category)
+        found = await request.app.state.registry.discover()
+        sizes = {m["ref"]: params_billions(m.get("parameter_size")) for m in found["models"]}
+        expected = size_rank({r.model: sizes.get(r.model) for r in ranking})
+        rows = []
+        for i, r in enumerate(ranking, 1):
+            rows.append(
+                {
+                    **r.to_dict(),
+                    "rank": i,
+                    "params_b": sizes.get(r.model),
+                    "expected_rank": expected.get(r.model),
+                }
+            )
+        return {
+            "category": category,
+            "categories": [{"id": c, "label": CATEGORY_LABELS[c]} for c in CATEGORIES],
+            "ranking": rows,
+        }
+
+    @app.get("/v1/duels")
+    def duels(request: Request, limit: int = 50) -> list[dict]:
+        """Historique des votes, du plus récent au plus ancien, avec les points échangés."""
+        votes = request.app.state.db.votes()
+        deltas = {}
+        for c in CATEGORIES:
+            for h in compute(votes, c)[1]:
+                deltas[h["vote_id"]] = h["deltas"]
+        return [
+            {
+                "fight_id": v["fight_id"],
+                "prompt": v["prompt"],
+                "category": v["category"],
+                "outcome": v["outcome"],
+                "winner": v["winner"],
+                "models": v["models"],
+                "deltas": deltas.get(v["id"], {}),
+                "created_at": v["created_at"],
+            }
+            for v in reversed(votes[-limit:] if limit else votes)
+        ]
 
     if static_dir and static_dir.is_dir():
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="web")

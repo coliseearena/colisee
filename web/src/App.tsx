@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Arena from "./Arena";
 import Home from "./Home";
+import Ranking from "./Ranking";
 
 // Routage par le hash : #/ (accueil) et #/combat/<id> (l'arène).
 export default function App() {
@@ -15,6 +16,7 @@ export default function App() {
   };
   // Options de démo : #/combat/<id>?x=2&depart=1 (vitesse ×2, départ au 1er token).
   const m = hash.match(/^#\/combat\/([\w-]+)(?:\?(.*))?/);
+  if (hash.startsWith("#/classement")) return <Ranking />;
   if (!m) return <Home go={go} />;
   const q = new URLSearchParams(m[2] ?? "");
   const x = Number(q.get("x"));

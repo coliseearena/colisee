@@ -148,6 +148,7 @@ async def _fight(a: argparse.Namespace) -> int:
         max_tokens=a.max_tokens,
         mode=a.mode,
         think=False if a.no_think else None,
+        category=a.cat,
     )
 
     async def go(arena, db):
@@ -211,6 +212,64 @@ def _compare(a: str, b: str) -> int:
     same = all(r["identical"] for r in rows)
     print("→ combats identiques" if same else "→ les combats diffèrent")
     return 0 if same else 1
+
+
+def _vote(fid: str, choice: str, category: str | None) -> int:
+    from colisee_engine.elo import CATEGORIES, compute
+
+    db = _db()
+    f = db.get_fight(fid)
+    if f is None:
+        print(f"combat inconnu : {fid}", file=sys.stderr)
+        return 1
+    done = {e["slot"]: e["model"] for e in f["entries"] if e["status"] == "termine"}
+    if len(done) < 2:
+        print("il faut au moins 2 réponses terminées", file=sys.stderr)
+        return 1
+    c = choice.lower()
+    outcome = {"egalite": "egalite", "=": "egalite", "mauvais": "tous_mauvais"}.get(c, "gagnant")
+    slot = choice.upper() if outcome == "gagnant" else None
+    if outcome == "gagnant" and slot not in done:
+        print(f"choix attendu : {', '.join(done)}, egalite ou mauvais", file=sys.stderr)
+        return 2
+    category = category or f.get("category") or "general"
+    if category not in CATEGORIES:
+        print(f"catégorie attendue : {', '.join(CATEGORIES)}", file=sys.stderr)
+        return 2
+    db.set_vote(fid, outcome, slot, category)
+    ranking, history = compute(db.votes(), category)
+    vid = db.get_vote(fid)["id"]
+    deltas = next(h["deltas"] for h in history if h["vote_id"] == vid)
+    elo = {r.model: round(r.elo) for r in ranking}
+    print(f"révélation ({category}) :")
+    for s_, m in sorted(done.items()):
+        mark = "👑" if s_ == slot else "  "
+        print(f"{mark} {s_}  {m:<30} {deltas.get(m, 0):+6.1f}  → {elo.get(m)}")
+    return 0
+
+
+def _elo(category: str) -> int:
+    from colisee_engine.elo import compute
+
+    ranking, _ = compute(_db().votes(), category)
+    if not ranking:
+        print("aucun vote pour l'instant : colisee vote <combat> <A|B|C|D|egalite|mauvais>")
+        return 0
+    print(f"{'#':>2} {'modèle':<30} {'ELO':>5} {'duels':>5}  V/N/D   mauvais")
+    for i, r in enumerate(ranking, 1):
+        print(
+            f"{i:>2} {r.model:<30} {round(r.elo):>5} {r.duels:>5}  "
+            f"{r.wins}/{r.ties}/{r.losses}   {r.bad}"
+        )
+    return 0
+
+
+def _duels(limit: int) -> int:
+    votes = _db().votes()
+    for v in reversed(votes[-limit:]):
+        res = f"👑 {v['winner']}" if v["outcome"] == "gagnant" else v["outcome"].replace("_", " ")
+        print(f"{v['fight_id']}  {v['category']:<9} {res:<36} « {v['prompt'][:40]} »")
+    return 0
 
 
 async def _models(as_json: bool) -> int:
@@ -297,6 +356,7 @@ def main(argv: list[str] | None = None) -> int:
     fight.add_argument("-m", "--model", action="append", required=True, help="répéter 2 à 4 fois")
     fight.add_argument("prompt")
     fight.add_argument("--system")
+    fight.add_argument("--cat", default="general", help="general, code, resume, francais, outils")
     fight.add_argument("--mode", default="auto", choices=["auto", "parallele", "relais"])
     fight.add_argument("--temperature", type=float, help="défaut 0")
     fight.add_argument("--seed", type=int, help="défaut 42")
@@ -314,6 +374,14 @@ def main(argv: list[str] | None = None) -> int:
     cmp_ = sub.add_parser("compare", help="vérifie que deux combats ont donné les mêmes réponses")
     cmp_.add_argument("a")
     cmp_.add_argument("b")
+    vote = sub.add_parser("vote", help="vote pour la meilleure réponse d'un combat")
+    vote.add_argument("id")
+    vote.add_argument("choice", help="A, B, C, D, egalite ou mauvais")
+    vote.add_argument("--cat", help="general, code, resume, francais, outils")
+    elo = sub.add_parser("elo", help="classement ELO personnel")
+    elo.add_argument("--cat", default="tous")
+    duels = sub.add_parser("duels", help="historique des votes")
+    duels.add_argument("-n", type=int, default=20)
     sub.add_parser("version", help="affiche la version")
     args = parser.parse_args(argv)
 
@@ -326,6 +394,12 @@ def main(argv: list[str] | None = None) -> int:
         except KeyboardInterrupt:
             print("\ncombat annulé", file=sys.stderr)
             return 130
+    if args.cmd == "vote":
+        return _vote(args.id, args.choice, args.cat)
+    if args.cmd == "elo":
+        return _elo(args.cat)
+    if args.cmd == "duels":
+        return _duels(args.n)
     if args.cmd == "resume":
         return asyncio.run(_resume(args.id))
     if args.cmd == "fights":

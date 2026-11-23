@@ -47,7 +47,19 @@ CREATE TABLE IF NOT EXISTS entries (
     PRIMARY KEY (fight_id, slot)
 );
 CREATE INDEX IF NOT EXISTS fights_created ON fights(created_at DESC);
+CREATE TABLE IF NOT EXISTS votes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fight_id TEXT NOT NULL UNIQUE REFERENCES fights(id) ON DELETE CASCADE,
+    outcome TEXT NOT NULL,
+    winner_slot TEXT,
+    category TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
 """
+
+MIGRATIONS = [
+    "ALTER TABLE fights ADD COLUMN category TEXT NOT NULL DEFAULT 'general'",
+]
 
 JSON_COLS = {"options", "metrics", "hardware", "timeline", "profile"}
 
@@ -78,6 +90,9 @@ class DB:
             self._c.execute("PRAGMA journal_mode=WAL")
             self._c.execute("PRAGMA foreign_keys=ON")
             self._c.executescript(SCHEMA)
+            cols = {r[1] for r in self._c.execute("PRAGMA table_info(fights)")}
+            if "category" not in cols:
+                self._c.execute(MIGRATIONS[0])
 
     def _x(self, sql: str, args: tuple = ()) -> sqlite3.Cursor:
         with self._lock:
@@ -100,7 +115,13 @@ class DB:
 
     # --- combats
     def create_fight(
-        self, prompt: str, system: str | None, options: dict, models: list[str], mode: str
+        self,
+        prompt: str,
+        system: str | None,
+        options: dict,
+        models: list[str],
+        mode: str,
+        category: str = "general",
     ) -> str:
         fid = uuid.uuid4().hex[:12]
         now = time.time()
@@ -108,8 +129,8 @@ class DB:
             self._c.execute("BEGIN")
             self._c.execute(
                 "INSERT INTO fights(id, prompt, system, options, mode_requested, status,"
-                " created_at) VALUES (?,?,?,?,?, 'en_attente', ?)",
-                (fid, prompt, system, json.dumps(options), mode, now),
+                " created_at, category) VALUES (?,?,?,?,?, 'en_attente', ?, ?)",
+                (fid, prompt, system, json.dumps(options), mode, now, category),
             )
             for i, m in enumerate(models):
                 self._c.execute(
@@ -145,12 +166,50 @@ class DB:
 
     def list_fights(self, limit: int = 20) -> list[dict]:
         rows = self._x(
-            "SELECT f.id, f.prompt, f.status, f.mode, f.created_at, "
+            "SELECT f.id, f.prompt, f.status, f.mode, f.created_at, f.category, "
+            "(SELECT outcome FROM votes v WHERE v.fight_id=f.id) AS vote, "
             "group_concat(e.model, ' · ') AS models FROM fights f "
             "JOIN entries e ON e.fight_id=f.id GROUP BY f.id ORDER BY f.created_at DESC LIMIT ?",
             (limit,),
         ).fetchall()
         return [dict(r) for r in rows]
+
+    # --- votes
+    def set_vote(self, fid: str, outcome: str, winner_slot: str | None, category: str) -> None:
+        """Un vote par combat : revoter remplace le précédent."""
+        self._x(
+            "INSERT INTO votes(fight_id, outcome, winner_slot, category, created_at)"
+            " VALUES (?,?,?,?,?) ON CONFLICT(fight_id) DO UPDATE SET outcome=excluded.outcome,"
+            " winner_slot=excluded.winner_slot, category=excluded.category",
+            (fid, outcome, winner_slot, category, time.time()),
+        )
+        self.update_fight(fid, category=category)
+
+    def delete_vote(self, fid: str) -> bool:
+        return self._x("DELETE FROM votes WHERE fight_id=?", (fid,)).rowcount > 0
+
+    def get_vote(self, fid: str) -> dict | None:
+        return _row(self._x("SELECT * FROM votes WHERE fight_id=?", (fid,)).fetchone())
+
+    def votes(self) -> list[dict]:
+        """Votes chronologiques, avec les modèles terminés de chaque combat."""
+        out = []
+        for v in self._x(
+            "SELECT v.*, f.prompt FROM votes v JOIN fights f ON f.id=v.fight_id"
+            " ORDER BY v.created_at, v.id"
+        ).fetchall():
+            v = dict(v)
+            entries = self._x(
+                "SELECT slot, model FROM entries WHERE fight_id=? AND status='termine'"
+                " ORDER BY slot",
+                (v["fight_id"],),
+            ).fetchall()
+            by_slot = {e["slot"]: e["model"] for e in entries}
+            v["models"] = list(by_slot.values())
+            v["winner"] = by_slot.get(v["winner_slot"]) if v["winner_slot"] else None
+            if len(v["models"]) >= 2:
+                out.append(v)
+        return out
 
     def fights_with_status(self, *statuses: str) -> list[str]:
         q = ",".join("?" * len(statuses))

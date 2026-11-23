@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, gb, type FightSummary, type ModelInfo } from "./api";
+import { api, CATEGORIES, gb, type FightSummary, type ModelInfo } from "./api";
 
 const STATUS: Record<string, string> = {
   termine: "terminé",
@@ -18,6 +18,7 @@ export default function Home({ go }: { go: (hash: string) => void }) {
   );
   const [noThink, setNoThink] = useState(true);
   const [maxTokens, setMaxTokens] = useState(300);
+  const [category, setCategory] = useState("code");
   const [recent, setRecent] = useState<FightSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,6 +40,7 @@ export default function Home({ go }: { go: (hash: string) => void }) {
         prompt,
         max_tokens: maxTokens,
         think: noThink ? false : null,
+        category,
       });
       go(`#/combat/${id}`);
     } catch (e) {
@@ -51,10 +53,13 @@ export default function Home({ go }: { go: (hash: string) => void }) {
     <div className="mx-auto max-w-5xl px-5 py-8 flex flex-col gap-8">
       <header className="flex items-center gap-4">
         <Crest />
-        <div>
+        <div className="flex-1">
           <h1 className="text-5xl font-black tracking-tight">Colisée</h1>
           <p className="text-brique text-lg font-semibold">L'arène des modèles locaux</p>
         </div>
+        <a href="#/classement" className="rounded-md border border-or px-4 py-2 font-semibold text-or hover:bg-or/10">
+          Classement
+        </a>
       </header>
 
       <section className="rounded-lg border border-ligne bg-carte p-5 flex flex-col gap-5">
@@ -106,6 +111,20 @@ export default function Home({ go }: { go: (hash: string) => void }) {
         </label>
         <div className="flex flex-wrap items-center gap-5 text-sm">
           <label className="flex items-center gap-2">
+            Catégorie
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="rounded border border-ligne bg-fond px-2 py-1"
+            >
+              {CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-2">
             <input type="checkbox" checked={noThink} onChange={(e) => setNoThink(e.target.checked)} />
             Sans réflexion
           </label>
@@ -143,9 +162,12 @@ export default function Home({ go }: { go: (hash: string) => void }) {
               className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-md border border-ligne bg-carte px-4 py-3 hover:border-sourd"
             >
               <span className="font-mono text-xs text-sourd">{STATUS[f.status] ?? f.status}</span>
+              {f.status === "termine" && !f.vote && (
+                <span className="rounded bg-or/15 px-2 py-0.5 font-mono text-xs text-or">à voter</span>
+              )}
               <span className="flex-1 min-w-0 truncate">{f.prompt}</span>
               <span className="w-full truncate font-mono text-xs text-sourd">
-                {f.models.replaceAll("ollama/", "")}
+                {f.vote ? f.models.replaceAll("ollama/", "") : `${f.models.split(" · ").length} combattants masqués`}
               </span>
             </a>
           ))}

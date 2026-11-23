@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, FINAL, gb, type Entry, type Fight, type TimelineItem } from "./api";
+import {
+  api,
+  CATEGORIES,
+  FINAL,
+  gb,
+  shortModel,
+  shuffledOrder,
+  type Entry,
+  type Fight,
+  type RevealItem,
+  type TimelineItem,
+} from "./api";
 import { laneAt, raceDuration, winner, type Lane } from "./race";
 
 type View = "live" | "replay";
@@ -135,9 +146,15 @@ export default function Arena({ id, initialSpeed = 1, initialAlign = false }: {
     return laneAt(e, liveT, false);
   });
   const raceOver = view === "replay" && T >= duration;
-  const champ = view === "replay" ? winner(fight.entries, align) : null;
-  const champLane = lanes.find((l) => l.slot === champ);
-  const crowned = Boolean(champLane?.finished);
+  // À l'aveugle : pas de couronne avant le vote (elle influencerait le choix).
+  const vote = fight.vote ?? null;
+  const blind = !vote;
+  const champ = vote?.outcome === "gagnant" ? vote.winner_slot : null;
+  const crowned = Boolean(champ) && (view !== "replay" || raceOver || lanes.find((l) => l.slot === champ)?.finished);
+  const fastest = view === "replay" ? winner(fight.entries, align) : null;
+  const display = shuffledOrder(fight.id, fight.entries.length);
+  const revealOf = (slot: string) => fight.reveal?.find((r) => r.slot === slot);
+  const canVote = blind && FINAL.has(fight.status) && fight.entries.filter((e) => e.status === "termine").length >= 2;
   const order = [...lanes].filter((l) => l.finished).sort((a, b) => a.finishMs - b.finishMs);
   const maxRate = Math.max(20, ...fight.entries.map((e) => (e.metrics?.tok_s ?? 0) * 1.4));
   const machine = fight.machine;
@@ -181,19 +198,58 @@ export default function Arena({ id, initialSpeed = 1, initialAlign = false }: {
       )}
 
       <main className={`grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2 lg:min-h-0 ${COLS[n] ?? ""}`}>
-        {lanes.map((lane, i) => (
-          <Column
-            key={lane.slot}
-            lane={lane}
-            entry={fight.entries[i]}
-            rank={order.findIndex((l) => l.slot === lane.slot) + 1}
-            champion={crowned && lane.slot === champ}
-            maxRate={maxRate}
-            memMax={machine ? (machine.dedicated_gpu ? machine.vram_total : machine.ram_total) : null}
-            live={view === "live"}
-          />
-        ))}
+        {display.map((i, pos) => {
+          const lane = lanes[i];
+          return (
+            <Column
+              key={lane.slot}
+              lane={lane}
+              entry={fight.entries[i]}
+              pos={pos + 1}
+              rank={order.findIndex((l) => l.slot === lane.slot) + 1}
+              champion={Boolean(crowned) && lane.slot === champ}
+              fastest={!blind && lane.slot === fastest && raceOver}
+              blind={blind}
+              reveal={revealOf(lane.slot)}
+              maxRate={maxRate}
+              memMax={machine ? (machine.dedicated_gpu ? machine.vram_total : machine.ram_total) : null}
+              live={view === "live"}
+            />
+          );
+        })}
       </main>
+
+      {canVote && (
+        <VoteBar
+          fight={fight}
+          positions={display.map((i, pos) => ({ slot: fight.entries[i].slot, pos: pos + 1, ok: fight.entries[i].status === "termine" }))}
+          onVoted={(r) => setFight((f) => (f ? { ...f, vote: r.vote, reveal: r.reveal, category: r.vote.category } : f))}
+        />
+      )}
+      {vote && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-ligne bg-carte px-4 py-3 text-sm">
+          <span className="font-semibold text-or">
+            {vote.outcome === "gagnant"
+              ? `Ton vote : ${shortModel(fight.entries.find((e) => e.slot === champ)?.model ?? "")}`
+              : vote.outcome === "egalite"
+                ? "Ton vote : égalité"
+                : "Ton vote : tous mauvais"}
+          </span>
+          <span className="text-sourd">
+            catégorie {CATEGORIES.find((c) => c.id === vote.category)?.label ?? vote.category}
+          </span>
+          <a href="#/classement" className="text-brique underline-offset-2 hover:underline">
+            voir le classement
+          </a>
+          <button
+            type="button"
+            className="ml-auto text-sourd underline-offset-2 hover:underline"
+            onClick={() => api.unvote(fight.id).then(() => setFight((f) => (f ? { ...f, vote: null, reveal: [] } : f)))}
+          >
+            annuler mon vote
+          </button>
+        </div>
+      )}
 
       <footer className="flex flex-wrap gap-x-6 gap-y-1 font-mono text-xs text-sourd">
         {machine && (
@@ -216,13 +272,17 @@ export default function Arena({ id, initialSpeed = 1, initialAlign = false }: {
 function Column(props: {
   lane: Lane;
   entry: Entry;
+  pos: number;
   rank: number;
   champion: boolean;
+  fastest: boolean;
+  blind: boolean;
+  reveal?: RevealItem;
   maxRate: number;
   memMax: number | null;
   live: boolean;
 }) {
-  const { lane, entry, rank, champion, maxRate, memMax, live } = props;
+  const { lane, entry, pos, rank, champion, fastest, blind, reveal, maxRate, memMax, live } = props;
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = box.current;
@@ -234,10 +294,12 @@ function Column(props: {
   const mem = dedicated
     ? (hw?.placement?.size_vram ?? hw?.vram_peak ?? null)
     : (hw?.placement?.size ?? hw?.engine_rss_peak ?? null);
-  const memShown = !lane.loading && mem != null;
+  const memShown = !blind && !lane.loading && mem != null;
   const finalRate = entry.metrics?.tok_s ?? null;
   const rate = lane.finished ? (finalRate ?? 0) : lane.rate;
-  const [name, tag] = splitModel(lane.model);
+  const [realName, realTag] = splitModel(lane.model);
+  const name = blind ? `Combattant ${pos}` : realName;
+  const tag = blind ? "identité masquée" : realTag;
   const waiting = entry.status === "en_attente" || (live && entry.status !== "termine" && !lane.tokens && entry.status !== "en_cours");
 
   return (
@@ -254,12 +316,30 @@ function Column(props: {
             champion ? "bg-or text-fond" : "bg-ligne text-encre"
           }`}
         >
-          {lane.slot}
+          {pos}
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-lg font-bold leading-tight [:fullscreen_&]:text-xl">{name}</h2>
-          <p className="font-mono text-xs text-sourd">{tag}</p>
+          <h2
+            key={name}
+            className="truncate text-lg font-bold leading-tight [:fullscreen_&]:text-xl"
+            style={blind ? undefined : { animation: "reveal .5s ease-out both" }}
+          >
+            {name}
+          </h2>
+          <p className="truncate font-mono text-xs text-sourd">
+            {tag}
+            {reveal && (
+              <span
+                className={`ml-2 rounded px-1.5 py-0.5 ${reveal.delta >= 0 ? "bg-vert/15 text-vert" : "bg-red-400/15 text-red-300"}`}
+                title={`ELO après ce vote : ${reveal.elo}`}
+              >
+                {reveal.delta >= 0 ? "+" : ""}
+                {reveal.delta.toFixed(0)} ELO
+              </span>
+            )}
+          </p>
         </div>
+
         <StatusChip lane={lane} entry={entry} rank={rank} waiting={waiting} />
       </div>
 
@@ -267,7 +347,7 @@ function Column(props: {
         <Gauge label="tok/s" value={rate ? rate.toFixed(1) : "—"} pct={rate / maxRate} tone="brique" />
         <Gauge
           label={dedicated ? "VRAM" : "RAM modèle"}
-          value={memShown ? gb(mem) : "—"}
+          value={blind && !lane.loading ? "masqué" : memShown ? gb(mem) : "—"}
           pct={memShown && memMax ? mem! / memMax : 0}
           tone="or"
         />
@@ -293,7 +373,7 @@ function Column(props: {
         <span>
           {entry.metrics?.ttft_s != null && lane.finished ? `1er token ${entry.metrics.ttft_s.toFixed(2)} s` : ""}
         </span>
-        <span>{placementLabel(entry)}</span>
+        <span>{blind ? "" : fastest ? "1er arrivé" : placementLabel(entry)}</span>
       </div>
     </section>
   );
@@ -424,4 +504,60 @@ function placementLabel(e: Entry): string {
 
 function statusLabel(s: string): string {
   return { en_attente: "en file", en_cours: "en direct", termine: "terminé", annule: "annulé", erreur: "erreur", interrompu: "interrompu" }[s] ?? s;
+}
+
+function VoteBar(props: {
+  fight: Fight;
+  positions: { slot: string; pos: number; ok: boolean }[];
+  onVoted: (r: { vote: NonNullable<Fight["vote"]>; reveal: RevealItem[] }) => void;
+}) {
+  const { fight, positions, onVoted } = props;
+  const [category, setCategory] = useState(fight.category || "general");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const send = (outcome: string, slot?: string) => {
+    setBusy(true);
+    api
+      .vote(fight.id, { outcome, slot, category })
+      .then(onVoted)
+      .catch((e) => {
+        setErr(String(e.message ?? e));
+        setBusy(false);
+      });
+  };
+  return (
+    <section className="flex flex-wrap items-center gap-2 rounded-lg border border-or/60 bg-carte px-4 py-3">
+      <span className="mr-2 font-semibold">Quelle réponse est la meilleure ?</span>
+      {positions
+        .filter((p) => p.ok)
+        .map((p) => (
+          <button
+            key={p.slot}
+            type="button"
+            disabled={busy}
+            onClick={() => send("gagnant", p.slot)}
+            className="rounded-md bg-or px-3 py-1.5 font-bold text-fond disabled:opacity-50"
+          >
+            Combattant {p.pos}
+          </button>
+        ))}
+      <button type="button" disabled={busy} onClick={() => send("egalite")} className="rounded-md border border-ligne px-3 py-1.5 hover:border-sourd">
+        Égalité
+      </button>
+      <button type="button" disabled={busy} onClick={() => send("tous_mauvais")} className="rounded-md border border-ligne px-3 py-1.5 hover:border-sourd">
+        Tous mauvais
+      </button>
+      <label className="ml-auto flex items-center gap-2 text-sm text-sourd">
+        catégorie
+        <select value={category} onChange={(e) => setCategory(e.target.value)} className="rounded border border-ligne bg-fond px-2 py-1 text-encre">
+          {CATEGORIES.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {err && <span className="w-full text-sm text-red-400">{err}</span>}
+    </section>
+  );
 }

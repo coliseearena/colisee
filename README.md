@@ -101,6 +101,20 @@ API : `POST /v1/fights`, `GET /v1/fights[/{id}]`, `GET /v1/fights/{id}/events` (
   (ignore le chargement), Plein écran (F).
 - **Démo** : `#/combat/<id>?x=2&depart=1` lance la course en ×2, départ au 1er token.
 
+## Vote à l'aveugle et classement
+
+Tant que tu n'as pas voté, l'arène masque l'identité des combattants : colonnes mélangées et
+numérotées, noms, taille mémoire et placement cachés, pas de couronne. Tu choisis la meilleure
+réponse, « égalité » ou « tous mauvais », et une catégorie (général, code, résumé, français,
+outils). Révélation : les noms apparaissent avec les points ELO gagnés ou perdus.
+
+- **ELO personnel** (départ 1000, K = 32), recalculé depuis l'historique : le gagnant bat chacun
+  des autres ; égalité et « tous mauvais » comptent comme des nuls. Revoter remplace le vote.
+- **Classement** (`#/classement`) par catégorie, avec le rang « attendu » par taille de modèle :
+  l'écart montre où ton usage contredit « plus gros = meilleur ». Historique des duels.
+- CLI : `colisee vote <id> <A|B|C|D|egalite|mauvais> [--cat code]`, `colisee elo [--cat code]`,
+  `colisee duels`. API : `POST|DELETE /v1/fights/{id}/vote`, `GET /v1/elo`, `GET /v1/duels`.
+
 ## Dépôt
 
 ```
@@ -118,4 +132,4 @@ python3 -m venv .venv && .venv/bin/pip install -e "engine[dev]"
 .venv/bin/colisee serve --web web/dist     # http://127.0.0.1:8098
 ```
 
-Statut : étape 5/10 (l'arène en direct). Licence Apache-2.0.
+Statut : étape 6/10 (vote à l'aveugle et ELO). Licence Apache-2.0.

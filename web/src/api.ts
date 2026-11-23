@@ -51,8 +51,24 @@ export interface MachineProfile {
   gpus: { name: string; integrated: boolean }[];
 }
 
+export interface Vote {
+  outcome: "gagnant" | "egalite" | "tous_mauvais";
+  winner_slot: string | null;
+  category: string;
+}
+
+export interface RevealItem {
+  slot: string;
+  model: string;
+  delta: number;
+  elo: number | null;
+}
+
 export interface Fight {
   id: string;
+  category: string;
+  vote?: Vote | null;
+  reveal?: RevealItem[];
   prompt: string;
   status: string;
   mode: string | null;
@@ -70,7 +86,41 @@ export interface FightSummary {
   mode: string | null;
   models: string;
   created_at: number;
+  category: string;
+  vote: string | null;
 }
+
+export interface RankRow {
+  rank: number;
+  model: string;
+  elo: number;
+  duels: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  bad: number;
+  params_b: number | null;
+  expected_rank: number | null;
+}
+
+export interface Duel {
+  fight_id: string;
+  prompt: string;
+  category: string;
+  outcome: string;
+  winner: string | null;
+  models: string[];
+  deltas: Record<string, number>;
+  created_at: number;
+}
+
+export const CATEGORIES: { id: string; label: string }[] = [
+  { id: "general", label: "Général" },
+  { id: "code", label: "Code" },
+  { id: "resume", label: "Résumé" },
+  { id: "francais", label: "Français" },
+  { id: "outils", label: "Outils" },
+];
 
 export interface ModelInfo {
   ref: string;
@@ -101,10 +151,37 @@ export const api = {
       body: JSON.stringify(body),
     }).then((r) => json<{ id: string }>(r)),
   cancel: (id: string) => fetch(`/v1/fights/${id}/cancel`, { method: "POST" }),
+  vote: (id: string, body: { outcome: string; slot?: string; category: string }) =>
+    fetch(`/v1/fights/${id}/vote`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((r) => json<{ vote: Vote; reveal: RevealItem[] }>(r)),
+  unvote: (id: string) => fetch(`/v1/fights/${id}/vote`, { method: "DELETE" }),
+  elo: (category: string) =>
+    fetch(`/v1/elo?category=${category}`).then((r) => json<{ ranking: RankRow[] }>(r)),
+  duels: () => fetch("/v1/duels?limit=50").then((r) => json<Duel[]>(r)),
 };
 
 export const FINAL = new Set(["termine", "annule", "erreur", "interrompu"]);
 
 export function gb(bytes: number | null | undefined): string {
   return bytes == null ? "—" : `${(bytes / 1024 ** 3).toFixed(1)} Go`;
+}
+
+/** Ordre d'affichage mélangé, stable pour un combat donné (graine = identifiant). */
+export function shuffledOrder(id: string, n: number): number[] {
+  let h = 2166136261;
+  for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  const order = Array.from({ length: n }, (_, i) => i);
+  for (let i = n - 1; i > 0; i--) {
+    h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+    const j = h % (i + 1);
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
+export function shortModel(ref: string): string {
+  return ref.split("/").slice(1).join("/") || ref;
 }

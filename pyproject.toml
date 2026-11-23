@@ -13,3 +13,6 @@ filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["colisee_engine"]
+
+[tool.ruff.lint.per-file-ignores]
+"engine/tests/*" = ["E501"]  # données de test sur une ligne
