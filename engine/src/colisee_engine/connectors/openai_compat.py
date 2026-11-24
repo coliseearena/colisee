@@ -86,6 +86,10 @@ class OpenAICompatConnector:
                     "temperature": opts.temperature,
                     "seed": opts.seed,
                     "max_tokens": opts.max_tokens,
+                    "top_p": opts.top_p,
+                    # Hors standard OpenAI, compris par llama.cpp server et vLLM.
+                    "top_k": opts.top_k,
+                    "repeat_penalty": opts.repeat_penalty,
                 }.items()
                 if v is not None
             },

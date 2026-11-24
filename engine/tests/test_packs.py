@@ -42,7 +42,7 @@ def test_tests_grader_partial_score_and_errors():
 
 def test_local_sandbox_times_out():
     res = run_python_tests("while True: pass", ["assert True"], mode="local")
-    assert "délai" in res["error"]
+    assert "timed out" in res["error"]
 
 
 def test_json_grader():
@@ -104,12 +104,12 @@ def test_repo_packs_load_and_references_score_100(monkeypatch):
     "bad, msg",
     [
         ({}, "pack"),
-        ({"pack": "x", "epreuves": []}, "epreuves"),
-        ({"pack": "x", "categorie": "cuisine", "epreuves": [{"prompt": "p"}]}, "catégorie"),
-        ({"pack": "x", "epreuves": [{"prompt": "p", "juge": {"type": "llm"}}]}, "juge.type"),
+        ({"pack": "x", "epreuves": []}, "tasks"),
+        ({"pack": "x", "categorie": "cuisine", "epreuves": [{"prompt": "p"}]}, "category"),
+        ({"pack": "x", "epreuves": [{"prompt": "p", "juge": {"type": "llm"}}]}, "grader.type"),
         (
             {"pack": "x", "epreuves": [{"id": "a", "prompt": "p"}, {"id": "a", "prompt": "q"}]},
-            "double",
+            "duplicate",
         ),
         ({"pack": "x", "epreuves": [{"prompt": "p", "juge": {"type": "tests"}}]}, "tests"),
     ],
@@ -156,7 +156,7 @@ def test_score_beats_speed_and_speed_breaks_ties():
     v = speed_verdict({"entries": [e("A", 1.0, 0.5), e("B", 9.0, 1.0)]})
     assert v["winner_slot"] == "B" and v["judge"] == "score+vitesse" and v["points"]["A"] == 0.5
     v = speed_verdict({"entries": [e("A", 3.0, 1.0), e("B", 2.0, 1.0)]})
-    assert v["winner_slot"] == "B" and "départagé" in v["reason"]
+    assert v["winner_slot"] == "B" and "tie broken" in v["reason"]
     assert (
         speed_verdict({"entries": [e("A", 1.0, 0.0), e("B", 2.0, 0.0)]})["outcome"]
         == "tous_mauvais"
@@ -266,3 +266,38 @@ def test_pack_run_scores_each_model(tmp_path, monkeypatch):
         assert c.get("/v1/pack-runs").json()[0]["id"] == rid
         auto = c.get("/v1/elo?category=code").json()["ranking"]
         assert auto[0]["model"] == "s/bon"
+
+
+def test_english_pack_format_is_accepted():
+    p = validate(
+        {
+            "pack": "en",
+            "title": "English",
+            "category": "summary",
+            "tasks": [
+                {
+                    "prompt": "Say yes",
+                    "grader": {
+                        "type": "criteria",
+                        "criteria": [
+                            {"exact": "yes"},
+                            {"max_words": 2},
+                            {"language": "en"},
+                            {"contains": "yes"},
+                        ],
+                    },
+                },
+                {"prompt": "JSON", "grader": {"type": "json", "expected": {"a": 1}}},
+            ],
+        },
+        "t",
+    )
+    assert p["titre"] == "English" and p["categorie"] == "resume" and len(p["epreuves"]) == 2
+    j = p["epreuves"][0]["juge"]
+    assert (
+        j["type"] == "criteres"
+        and j["criteres"][1] == {"mots_max": 2}
+        and j["criteres"][2] == {"langue": "en"}
+    )
+    assert grade("yes", j)["score"] == pytest.approx(3 / 4)  # « yes » seul : langue indéterminée
+    assert p["epreuves"][1]["juge"]["attendu"] == {"a": 1}

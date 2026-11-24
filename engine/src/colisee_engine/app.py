@@ -1,4 +1,4 @@
-"""API HTTP de Colisée. Sert aussi l'interface web construite (web/dist) si elle est présente."""
+"""Colisée HTTP API. Also serves the built web UI (web/dist) when present."""
 
 from __future__ import annotations
 
@@ -26,7 +26,6 @@ from colisee_engine.connectors import Chunk, ConnectorError, Done, GenOptions, R
 from colisee_engine.db import DB
 from colisee_engine.elo import (
     CATEGORIES,
-    CATEGORY_LABELS,
     OUTCOMES,
     compute,
     params_billions,
@@ -34,42 +33,58 @@ from colisee_engine.elo import (
 )
 from colisee_engine.fight import Arena, FightSpec, compare
 from colisee_engine.hardware import db_path, machine_profile
+from colisee_engine.i18n import (
+    CATEGORY_ALIASES,
+    MODE_ALIASES,
+    OUTCOME_ALIASES,
+    T,
+    from_headers,
+    label,
+    set_lang,
+)
+from colisee_engine.i18n import CATEGORY_LABELS as I18N_CATEGORIES
 from colisee_engine.measure import measured_stream
 from colisee_engine.packs import PackError, load_all, summary, validate
 
 
-class RunRequest(BaseModel):
-    model: str = Field(description="`moteur/modèle`, ex. `ollama/qwen3.5:4b`")
+class Sampling(BaseModel):
+    """Generation settings, identical for every model of a fight."""
+
+    temperature: float | None = Field(default=None, ge=0, le=2)
+    seed: int | None = None
+    max_tokens: int | None = Field(default=None, gt=0, le=32768)
+    top_k: int | None = Field(default=None, ge=0, le=1000)
+    top_p: float | None = Field(default=None, gt=0, le=1)
+    repeat_penalty: float | None = Field(default=None, ge=0, le=3)
+    num_ctx: int | None = Field(default=None, ge=256, le=262144)
+    think: bool | None = None
+
+
+class RunRequest(Sampling):
+    model: str = Field(description="`engine/model`, e.g. `ollama/qwen3.5:4b`")
     prompt: str
     system: str | None = None
-    temperature: float | None = None
-    seed: int | None = None
-    max_tokens: int | None = Field(default=None, gt=0)
 
 
 def sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-class FightRequest(BaseModel):
-    models: list[str] = Field(min_length=2, max_length=4)
+class FightRequest(Sampling):
+    models: list[str] = Field(min_length=2, max_length=6)
     prompt: str
     system: str | None = None
-    temperature: float | None = None
-    seed: int | None = None
-    max_tokens: int | None = Field(default=None, gt=0)
-    mode: str = "auto"
-    think: bool | None = None
+    mode: str = Field(default="auto", description="auto | relay | parallel")
     category: str = "general"
 
 
 class PackRunRequest(BaseModel):
-    models: list[str] = Field(min_length=2, max_length=4)
+    models: list[str] = Field(min_length=2, max_length=6)
     mode: str = "auto"
 
 
 def pack_run_report(db: DB, rid: str) -> dict | None:
-    """État d'une série et score par modèle (moyenne des épreuves jugées, puis vitesse)."""
+    """Pack run status and score per model (mean over graded tasks, then speed)."""
     run = db.get_pack_run(rid)
     if run is None:
         return None
@@ -153,13 +168,15 @@ def pack_run_report(db: DB, rid: str) -> dict | None:
 
 
 class VoteRequest(BaseModel):
-    outcome: str = Field(description="gagnant | egalite | tous_mauvais | delegue")
-    slot: str | None = Field(default=None, description="lettre du gagnant si outcome=gagnant")
+    outcome: str = Field(
+        description="gagnant (winner) | egalite / tie | tous_mauvais / bad | delegue"
+    )
+    slot: str | None = Field(default=None, description="letter of the winner when outcome=gagnant")
     category: str | None = None
 
 
 def _reveal(db: DB, fid: str, category: str, done: dict[str, str], source: str = "votes") -> dict:
-    """Noms des modèles + points ELO échangés lors de ce vote (ou de ce verdict du juge)."""
+    """Model names + ELO points exchanged by this vote (or by Colisée's choice)."""
     votes = db.votes(source)
     ranking, history = compute(votes, category)
     own = db.get_verdict(fid) if source == "auto" else db.get_vote(fid)
@@ -201,6 +218,17 @@ def create_app(
 
     app = FastAPI(title="Colisée", version=__version__, lifespan=lifespan)
 
+    @app.middleware("http")
+    async def language(request: Request, call_next):
+        """English by default; `X-Colisee-Lang: fr` (web toggle) or Accept-Language: fr."""
+        token = set_lang(from_headers(request.headers))
+        try:
+            return await call_next(request)
+        finally:
+            from colisee_engine.i18n import _lang
+
+            _lang.reset(token)
+
     @app.get("/healthz")
     def healthz() -> dict:
         return {"status": "ok"}
@@ -216,23 +244,32 @@ def create_app(
 
     @app.get("/v1/machine")
     def machine() -> dict:
-        """Profil de la machine : CPU, RAM, GPU, OS."""
+        """Machine profile: CPU, RAM, GPU, OS."""
         return machine_profile()
 
     @app.get("/v1/models")
     async def models(request: Request) -> dict:
-        """Moteurs configurés (en ligne ou non) et tous les modèles installés."""
+        """Configured engines (online or not) and all installed models."""
         return await request.app.state.registry.discover()
 
     @app.post("/v1/run")
     async def run(req: RunRequest, request: Request) -> StreamingResponse:
-        """Un passage d'un modèle, en SSE : `token`… puis `done` (mesures) ou `error`."""
+        """One run of one model, as SSE: `token`… then `done` (metrics) or `error`."""
         reg: Registry = request.app.state.registry
         backend, sep, model = req.model.partition("/")
         if not sep or backend not in reg.connectors:
-            raise HTTPException(400, f"modèle attendu sous la forme moteur/modèle : {req.model}")
+            raise HTTPException(
+                400,
+                T(
+                    f"model expected as engine/model: {req.model}",
+                    f"modèle attendu sous la forme moteur/modèle : {req.model}",
+                ),
+            )
         conn = reg.get(backend)
-        opts = GenOptions(req.temperature, req.seed, req.max_tokens)
+        opts = GenOptions(
+            req.temperature, req.seed, req.max_tokens, req.think,
+            top_k=req.top_k, top_p=req.top_p, repeat_penalty=req.repeat_penalty, num_ctx=req.num_ctx,
+        )  # fmt: skip
 
         async def gen() -> AsyncIterator[str]:
             try:
@@ -256,14 +293,17 @@ def create_app(
     def _fight_or_404(request: Request, fid: str, timeline: bool = False) -> dict:
         f = request.app.state.db.get_fight(fid, timeline=timeline)
         if f is None:
-            raise HTTPException(404, f"combat inconnu : {fid}")
+            raise HTTPException(404, T(f"unknown fight: {fid}", f"combat inconnu : {fid}"))
         return f
 
     @app.post("/v1/fights", status_code=202)
     async def create_fight(req: FightRequest, request: Request) -> dict:
-        """Met un combat en file. Suivre le direct sur /v1/fights/{id}/events."""
+        """Queue a fight. Follow it live on /v1/fights/{id}/events."""
         try:
-            fid = request.app.state.arena.submit(FightSpec(**req.model_dump()))
+            d = req.model_dump()
+            d["mode"] = MODE_ALIASES.get(d["mode"], d["mode"])
+            d["category"] = CATEGORY_ALIASES.get(d["category"], d["category"])
+            fid = request.app.state.arena.submit(FightSpec(**d))
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         return {"id": fid, "status": "en_attente"}
@@ -289,7 +329,7 @@ def create_app(
 
     @app.get("/v1/fights/{fid}/events")
     async def fight_events(fid: str, request: Request) -> StreamingResponse:
-        """Direct du combat en SSE. Commence par un `snapshot` de l'état courant."""
+        """Live fight as SSE. Starts with a `snapshot` of the current state."""
         arena: Arena = request.app.state.arena
         _fight_or_404(request, fid)
         q = arena.subscribe(fid)
@@ -332,19 +372,46 @@ def create_app(
 
     @app.post("/v1/fights/{fid}/vote")
     def vote(fid: str, req: VoteRequest, request: Request) -> dict:
-        """Vote à l'aveugle. Renvoie la révélation : noms des modèles et points ELO gagnés."""
+        """Blind vote. Returns the reveal: model names and ELO points won."""
         db: DB = request.app.state.db
         f = _fight_or_404(request, fid)
         done = {e["slot"]: e["model"] for e in f["entries"] if e["status"] == "termine"}
         if f["status"] not in ("termine", "erreur") or len(done) < 2:
-            raise HTTPException(409, "il faut un combat fini avec au moins 2 réponses")
+            raise HTTPException(
+                409,
+                T(
+                    "needs a finished fight with at least 2 answers",
+                    "il faut un combat fini avec au moins 2 réponses",
+                ),
+            )
+        req.outcome = OUTCOME_ALIASES.get(req.outcome, req.outcome)
+        if req.category:
+            req.category = CATEGORY_ALIASES.get(req.category, req.category)
         if req.outcome not in (*OUTCOMES, "delegue"):
-            raise HTTPException(400, f"résultat attendu : {', '.join(OUTCOMES)}, delegue")
+            raise HTTPException(
+                400,
+                T(
+                    "outcome expected: gagnant, egalite (tie), tous_mauvais (bad), delegue",
+                    "résultat attendu : gagnant, egalite, tous_mauvais, delegue",
+                ),
+            )
         if req.outcome == "gagnant" and req.slot not in done:
-            raise HTTPException(400, "le gagnant doit être un participant qui a répondu")
+            raise HTTPException(
+                400,
+                T(
+                    "the winner must be a model that answered",
+                    "le gagnant doit être un participant qui a répondu",
+                ),
+            )
         category = req.category or f.get("category") or "general"
         if category not in CATEGORIES:
-            raise HTTPException(400, f"catégorie attendue : {', '.join(CATEGORIES)}")
+            raise HTTPException(
+                400,
+                T(
+                    f"category expected: {', '.join(CATEGORIES)}",
+                    f"catégorie attendue : {', '.join(CATEGORIES)}",
+                ),
+            )
         slot = req.slot if req.outcome == "gagnant" else None
         db.set_vote(fid, req.outcome, slot, category)
         if req.outcome == "delegue":  # pas de vote perso : on révèle le choix de Colisée
@@ -358,11 +425,19 @@ def create_app(
 
     @app.get("/v1/elo")
     async def elo(request: Request, category: str = "tous", source: str = "auto") -> dict:
-        """Classement `auto` (rapidité : le premier arrivé gagne) ou `votes` (perso)."""
+        """Ranking `auto` (speed, and score on graded tasks) or `votes` (yours)."""
         if category != "tous" and category not in CATEGORIES:
-            raise HTTPException(400, f"catégorie attendue : tous, {', '.join(CATEGORIES)}")
+            raise HTTPException(
+                400,
+                T(
+                    f"category expected: tous, {', '.join(CATEGORIES)}",
+                    f"catégorie attendue : tous, {', '.join(CATEGORIES)}",
+                ),
+            )
         if source not in ("auto", "votes"):
-            raise HTTPException(400, "source attendue : auto ou votes")
+            raise HTTPException(
+                400, T("source expected: auto or votes", "source attendue : auto ou votes")
+            )
         ranking, _ = compute(request.app.state.db.votes(source), category)
         found = await request.app.state.registry.discover()
         sizes = {m["ref"]: params_billions(m.get("parameter_size")) for m in found["models"]}
@@ -382,13 +457,13 @@ def create_app(
         return {
             "category": category,
             "source": source,
-            "categories": [{"id": c, "label": CATEGORY_LABELS[c]} for c in CATEGORIES],
+            "categories": [{"id": c, "label": label(I18N_CATEGORIES, c)} for c in CATEGORIES],
             "ranking": rows,
         }
 
     @app.get("/v1/duels")
     def duels(request: Request, limit: int = 50, source: str = "votes") -> list[dict]:
-        """Historique des votes (ou des choix de Colisée), du plus récent au plus ancien."""
+        """History of votes (or of Colisée's choices), newest first."""
         votes = request.app.state.db.votes(source)
         deltas = {}
         for c in CATEGORIES:
@@ -410,7 +485,7 @@ def create_app(
 
     @app.get("/v1/packs")
     def packs() -> dict:
-        """Packs disponibles (dépôt, COLISEE_PACKS_DIR, ~/.local/share/colisee/packs)."""
+        """Available packs (repository, COLISEE_PACKS_DIR, ~/.local/share/colisee/packs)."""
         found, errors = load_all()
         return {"packs": [summary(p) for p in found.values()], "errors": errors}
 
@@ -418,12 +493,12 @@ def create_app(
     def get_pack(pid: str) -> dict:
         found, _ = load_all()
         if pid not in found:
-            raise HTTPException(404, f"pack inconnu : {pid}")
+            raise HTTPException(404, T(f"unknown pack: {pid}", f"pack inconnu : {pid}"))
         return {k: v for k, v in found[pid].items() if not k.startswith("_")}
 
     @app.post("/v1/packs/validate")
     def validate_pack(body: dict) -> dict:
-        """Vérifie un pack (contenu YAML déjà décodé en JSON) sans l'enregistrer."""
+        """Validate a pack (YAML content as JSON) without saving it."""
         try:
             p = validate(body, "pack")
         except PackError as e:
@@ -432,12 +507,13 @@ def create_app(
 
     @app.post("/v1/packs/{pid}/run", status_code=202)
     def run_pack(pid: str, req: PackRunRequest, request: Request) -> dict:
-        """Lance toutes les épreuves du pack avec ces modèles (un combat par épreuve)."""
+        """Run every task of the pack with these models (one fight per task)."""
         found, _ = load_all()
         if pid not in found:
-            raise HTTPException(404, f"pack inconnu : {pid}")
+            raise HTTPException(404, T(f"unknown pack: {pid}", f"pack inconnu : {pid}"))
         try:
-            rid = request.app.state.arena.run_pack(found[pid], req.models, req.mode)
+            mode = MODE_ALIASES.get(req.mode, req.mode)
+            rid = request.app.state.arena.run_pack(found[pid], req.models, mode)
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         return {"id": rid}
@@ -469,7 +545,7 @@ def create_app(
     def pack_run(rid: str, request: Request) -> dict:
         rep = pack_run_report(request.app.state.db, rid)
         if rep is None:
-            raise HTTPException(404, f"série inconnue : {rid}")
+            raise HTTPException(404, T(f"unknown pack run: {rid}", f"série inconnue : {rid}"))
         return rep
 
     async def _advice(request: Request) -> dict:
@@ -486,12 +562,12 @@ def create_app(
 
     @app.get("/v1/conseil")
     async def conseil(request: Request) -> dict:
-        """Verdict par usage, modèles installés (tient ? débit), suggestions à télécharger."""
+        """Verdict per use case, installed models (fits? speed), models worth downloading."""
         return await _advice(request)
 
     @app.get("/v1/conseil/gpu")
     async def conseil_gpu(request: Request) -> dict:
-        """Et avec un GPU ? Ce qui tiendrait en VRAM et le débit estimé, par GPU de référence."""
+        """What would a GPU change? What fits in VRAM and the estimated speed, per reference GPU."""
         a = await _advice(request)
         gpus = gpu_compare(a["models"], a["bandwidth_gbs"])
         return {"bandwidth_gbs": a["bandwidth_gbs"], "gpus": gpus, "verdict": gpu_verdict(gpus)}
@@ -504,7 +580,7 @@ def create_app(
 
     @app.get("/v1/communaute/apercu")
     async def community_preview(request: Request) -> dict:
-        """Exactement ce qui serait envoyé au classement communautaire (rien n'est envoyé)."""
+        """Exactly what would be sent to the community leaderboard (nothing is sent)."""
         from colisee_engine.community import DEFAULT_URL
 
         return {
@@ -514,26 +590,103 @@ def create_app(
 
     @app.post("/v1/communaute/envoyer")
     async def community_send(body: dict, request: Request) -> dict:
-        """Envoie seulement avec `{"accord": true}` : accord explicite exigé à chaque fois."""
+        """Sends only with `{"consent": true}`: explicit consent is required every time."""
         import asyncio
 
         from colisee_engine.community import send
 
-        if body.get("accord") is not True:
-            raise HTTPException(400, 'accord explicite requis : {"accord": true}')
+        if body.get("consent") is not True and body.get("accord") is not True:
+            raise HTTPException(
+                400,
+                T(
+                    'explicit consent required: {"consent": true}',
+                    'accord explicite requis : {"consent": true}',
+                ),
+            )
         if os.environ.get("COLISEE_DEMO") == "1":
-            raise HTTPException(409, "pas d'envoi depuis le mode démo")
+            raise HTTPException(
+                409, T("no sending from demo mode", "pas d'envoi depuis le mode démo")
+            )
         payload = await _payload(request)
         if not payload["modeles"]:
-            raise HTTPException(409, "rien à envoyer : lance d'abord quelques combats")
+            raise HTTPException(
+                409,
+                T(
+                    "nothing to send: run a few fights first",
+                    "rien à envoyer : lance d'abord quelques combats",
+                ),
+            )
         try:
             return await asyncio.to_thread(send, payload)
         except Exception as e:
-            raise HTTPException(502, f"envoi impossible : {e}") from None
+            raise HTTPException(502, T(f"sending failed: {e}", f"envoi impossible : {e}")) from None
+
+    class PullRequest(BaseModel):
+        backend: str = "ollama"
+        name: str = Field(min_length=1, max_length=200, pattern=r"^[\w.:/\-]+$")
+
+    def _ollama(request: Request, backend: str):
+        conn = request.app.state.registry.connectors.get(backend)
+        if conn is None or not hasattr(conn, "pull"):
+            raise HTTPException(
+                400,
+                T(
+                    "downloads and deletions are only possible with an Ollama engine",
+                    "téléchargement et suppression : seulement avec un moteur Ollama",
+                ),
+            )
+        return conn
+
+    @app.get("/v1/models/library")
+    def model_library() -> list[dict]:
+        """Well-known models to download (built-in catalogue, mid-2026: check ollama.com/library)."""
+        from colisee_engine.catalog import CATALOGUE
+
+        return CATALOGUE
+
+    @app.post("/v1/models/pull")
+    async def pull_model(req: PullRequest, request: Request) -> StreamingResponse:
+        """Download a model through Ollama, as SSE: `progress` events then `done` or `error`."""
+        if os.environ.get("COLISEE_DEMO") == "1":
+            raise HTTPException(409, T("not available in demo mode", "indisponible en mode démo"))
+        conn = _ollama(request, req.backend)
+
+        async def gen() -> AsyncIterator[str]:
+            try:
+                async for ev in conn.pull(req.name):
+                    yield sse("progress", ev)
+                yield sse("done", {"name": req.name})
+            except (ConnectorError, OSError) as e:
+                yield sse("error", {"message": str(e)})
+
+        return StreamingResponse(gen(), media_type="text/event-stream")
+
+    class DeleteRequest(PullRequest):
+        confirm: bool = False
+
+    @app.post("/v1/models/delete")
+    async def delete_model(req: DeleteRequest, request: Request) -> dict:
+        """Delete a model from Ollama. Requires `{"confirm": true}`: this frees disk space for good."""
+        if os.environ.get("COLISEE_DEMO") == "1":
+            raise HTTPException(409, T("not available in demo mode", "indisponible en mode démo"))
+        if not req.confirm:
+            raise HTTPException(
+                400,
+                T(
+                    'confirmation required: {"confirm": true}',
+                    'confirmation requise : {"confirm": true}',
+                ),
+            )
+        conn = _ollama(request, req.backend)
+        try:
+            await conn.delete(req.name)
+        except ConnectorError as e:
+            raise HTTPException(502, str(e)) from None
+        return {"deleted": req.name}
 
     @app.get("/v1/machines")
     def machines(request: Request) -> dict:
-        """Machines mesurées (dont les imports) et débit médian de chaque modèle sur chacune."""
+        """Measured machines (imports included) and median speed of each model on each."""
         return machines_compare(request.app.state.db)
 
     @app.get("/v1/export")
@@ -545,7 +698,7 @@ def create_app(
         try:
             return import_results(request.app.state.db, body)
         except (ValueError, KeyError) as e:
-            raise HTTPException(400, f"export invalide : {e}") from None
+            raise HTTPException(400, T(f"invalid export: {e}", f"export invalide : {e}")) from None
 
     if static_dir and static_dir.is_dir():
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="web")

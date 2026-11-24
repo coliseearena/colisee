@@ -1,6 +1,7 @@
 pack: outils
 titre: Appel d'outils
 description: Choisir le bon outil et remplir ses arguments, au format JSON (sans API d'outils native).
+lang: fr
 categorie: outils
 systeme: |
   Tu es un assistant qui agit en appelant UN outil. Outils disponibles :

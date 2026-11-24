@@ -27,6 +27,8 @@ from pathlib import Path
 
 import jsonschema
 
+from colisee_engine.i18n import T
+
 SANDBOX_IMAGE = os.environ.get("COLISEE_SANDBOX_IMAGE", "python:3.12-alpine")
 TIMEOUT_S = 10
 
@@ -73,7 +75,7 @@ def extract_json(text: str):
             return json.loads(c.strip())
         except ValueError:
             continue
-    raise ValueError("aucun JSON valide dans la réponse")
+    raise ValueError(T("no valid JSON in the answer", "aucun JSON valide dans la réponse"))
 
 
 def norm(s) -> str:
@@ -130,10 +132,16 @@ def run_python_tests(code: str, tests: list[str], mode: str | None = None) -> di
         except subprocess.TimeoutExpired:
             if mode == "docker":
                 subprocess.run(["docker", "kill", name], capture_output=True, timeout=10)
-            return {"error": f"délai dépassé ({TIMEOUT_S} s)", "mode": mode}
+            return {
+                "error": T(f"timed out ({TIMEOUT_S} s)", f"délai dépassé ({TIMEOUT_S} s)"),
+                "mode": mode,
+            }
     if r.returncode < 0 or r.returncode == 137:  # tué par un signal : limite CPU/mémoire
         return {
-            "error": f"délai dépassé ou limite atteinte ({TIMEOUT_S} s, 256-512 Mo)",
+            "error": T(
+                f"timed out or limit reached ({TIMEOUT_S} s, 256-512 MB)",
+                f"délai dépassé ou limite atteinte ({TIMEOUT_S} s, 256-512 Mo)",
+            ),
             "mode": mode,
         }
     try:
@@ -182,7 +190,7 @@ def grade_tests(answer: str, spec: dict) -> dict:
         why = res.get("error") or res.get("load_error")
         return {
             "score": 0.0,
-            "details": [{"ok": False, "check": "exécution", "info": why}],
+            "details": [{"ok": False, "check": T("run", "exécution"), "info": why}],
             "sandbox": res["mode"],
         }
     details = [
@@ -206,23 +214,32 @@ def grade_json(answer: str, spec: dict) -> dict:
     try:
         data = extract_json(answer)
     except ValueError as e:
-        return {"score": 0.0, "details": [{"ok": False, "check": "JSON valide", "info": str(e)}]}
-    details = [{"ok": True, "check": "JSON valide", "info": ""}]
+        return {
+            "score": 0.0,
+            "details": [{"ok": False, "check": T("valid JSON", "JSON valide"), "info": str(e)}],
+        }
+    details = [{"ok": True, "check": T("valid JSON", "JSON valide"), "info": ""}]
     if schema := spec.get("schema"):
         try:
             jsonschema.validate(data, schema)
-            details.append({"ok": True, "check": "schéma", "info": ""})
+            details.append({"ok": True, "check": T("schema", "schéma"), "info": ""})
         except jsonschema.ValidationError as e:
-            details.append({"ok": False, "check": "schéma", "info": e.message[:200]})
+            details.append({"ok": False, "check": T("schema", "schéma"), "info": e.message[:200]})
     for path, want in (spec.get("attendu") or {}).items():
         try:
             got = _get(data, path)
         except (KeyError, IndexError, TypeError, ValueError):
-            details.append({"ok": False, "check": f"{path} = {want!r}", "info": "absent"})
+            details.append(
+                {"ok": False, "check": f"{path} = {want!r}", "info": T("missing", "absent")}
+            )
             continue
         ok = norm(got) == norm(want) if not isinstance(want, (int, float)) else got == want
         details.append(
-            {"ok": ok, "check": f"{path} = {want!r}", "info": "" if ok else f"reçu {got!r}"}
+            {
+                "ok": ok,
+                "check": f"{path} = {want!r}",
+                "info": "" if ok else T(f"got {got!r}", f"reçu {got!r}"),
+            }
         )
     return {"score": sum(d["ok"] for d in details) / len(details), "details": details}
 
@@ -240,28 +257,41 @@ def _check(text: str, c: dict) -> tuple[bool, str, str]:
     if "contient" in c:
         words = c["contient"] if isinstance(c["contient"], list) else [c["contient"]]
         miss = [w for w in words if norm(w) not in t]
-        return not miss, f"contient {words}", f"manque {miss}" if miss else ""
+        return (
+            not miss,
+            T(f"contains {words}", f"contient {words}"),
+            (T(f"missing {miss}", f"manque {miss}") if miss else ""),
+        )
     if "absent" in c:
         words = c["absent"] if isinstance(c["absent"], list) else [c["absent"]]
         found = [w for w in words if norm(w) in t]
-        return not found, f"sans {words}", f"trouvé {found}" if found else ""
+        return (
+            not found,
+            T(f"without {words}", f"sans {words}"),
+            (T(f"found {found}", f"trouvé {found}") if found else ""),
+        )
     if "exact" in c:
         allowed = c["exact"] if isinstance(c["exact"], list) else [c["exact"]]
         ok = t in {norm(a) for a in allowed}
-        return ok, f"exactement {allowed}", "" if ok else f"reçu « {text.strip()[:80]} »"
+        return (
+            ok,
+            T(f"exactly {allowed}", f"exactement {allowed}"),
+            "" if ok else T(f"got “{text.strip()[:80]}”", f"reçu « {text.strip()[:80]} »"),
+        )
     if "regex" in c:
         ok = re.search(c["regex"], text, re.I | re.M) is not None
-        return ok, f"motif {c['regex']}", ""
+        return ok, T(f"pattern {c['regex']}", f"motif {c['regex']}"), ""
     if "mots_max" in c or "mots_min" in c:
         n = len(re.findall(r"\w+", text))
         lo, hi = c.get("mots_min", 0), c.get("mots_max", 10**9)
-        return lo <= n <= hi, f"{lo}–{hi if hi < 10**9 else '∞'} mots", f"{n} mots"
+        rng = f"{lo}–{hi if hi < 10**9 else '∞'}"
+        return lo <= n <= hi, T(f"{rng} words", f"{rng} mots"), T(f"{n} words", f"{n} mots")
     if "langue" in c:
         words = re.findall(r"[a-zàâçéèêëîïôûùüÿœ']+", t)
         fr, en = sum(w in FR_WORDS for w in words), sum(w in EN_WORDS for w in words)
         ok = fr > en if c["langue"] == "fr" else en > fr
-        return ok, f"langue {c['langue']}", f"fr={fr} en={en}"
-    raise ValueError(f"critère inconnu : {c}")
+        return ok, T(f"language {c['langue']}", f"langue {c['langue']}"), f"fr={fr} en={en}"
+    raise ValueError(T(f"unknown criterion: {c}", f"critère inconnu : {c}"))
 
 
 def grade_criteria(answer: str, spec: dict) -> dict:

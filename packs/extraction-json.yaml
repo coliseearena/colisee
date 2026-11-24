@@ -1,6 +1,7 @@
 pack: extraction-json
 titre: Extraction JSON
 description: Extraire des informations précises d'un texte libre, au format JSON imposé.
+lang: fr
 categorie: general
 systeme: Tu extrais des données. Réponds uniquement avec un objet JSON valide, sans texte autour.
 options:

@@ -1,0 +1,56 @@
+pack: summary
+title: Summaries
+description: Summarise in one short sentence without losing the essentials. Checks length, key words and language.
+lang: en
+category: summary
+system: You summarise texts in English. Answer only with the requested summary.
+options:
+  max_tokens: 150
+  think: false
+tasks:
+  - id: app
+    prompt: |
+      Summarise this text in a single sentence of at most 25 words.
+
+      Ravi and Nora live far apart this winter. To stay close day to day, Ravi built a small app called Hearth
+      that suggests a daily ritual: a message, a photo or a question to ask each other. The app runs on a
+      home server and stays private. It covers December 1 to February 28, then shuts down.
+    grader:
+      type: criteria
+      criteria:
+        - max_words: 25
+        - contains: [Hearth]
+        - regex: "ritual|daily|every day"
+        - language: en
+    reference: Hearth is a private app Ravi built so he and Nora can share a daily ritual while apart this winter.
+  - id: incident
+    prompt: |
+      Summarise this incident report in a single sentence of at most 30 words.
+
+      On November 12 at 3:10 am, the backup server stopped responding. Cause: the main disk was full after
+      six months of logs that were never rotated. Service was restored at 7:45 am by deleting old logs. No
+      data was lost. Automatic log rotation has been set up to prevent it from happening again.
+    grader:
+      type: criteria
+      criteria:
+        - max_words: 30
+        - regex: "disk"
+        - regex: "logs?"
+        - regex: "no data|without (any )?(data )?loss"
+        - language: en
+    reference: The backup server went down because its disk filled with old logs; service was restored with no data lost and log rotation was added.
+  - id: announcement
+    prompt: |
+      Summarise this announcement in a single sentence of at most 20 words.
+
+      The neighbourhood bakery on Elm Street opens on Saturday, December 6. To celebrate, the first 50
+      customers get a free croissant. The shop will be open every day from 6 am to 8 pm, except Mondays.
+      Holiday orders can already be placed by phone.
+    grader:
+      type: criteria
+      criteria:
+        - max_words: 20
+        - regex: "bakery"
+        - regex: "December 6|Saturday"
+        - language: en
+    reference: The Elm Street bakery opens Saturday, December 6, with a free croissant for the first 50 customers.

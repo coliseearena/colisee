@@ -1,0 +1,115 @@
+pack: python-code
+title: Python code
+description: Six everyday functions, checked by unit tests run in a sandbox.
+lang: en
+category: code
+system: >-
+  You are a Python developer. Answer only with the requested code, in a single ```python block,
+  without usage examples or explanations.
+options:
+  max_tokens: 600
+  think: false
+tasks:
+  - id: palindrome
+    prompt: Write a function is_palindrome(s) that returns True if the string is a palindrome, ignoring case and spaces.
+    grader:
+      type: tests
+      tests: |
+        assert is_palindrome("Kayak")
+        assert is_palindrome("Was it a car or a cat I saw")
+        assert not is_palindrome("Hello")
+        assert is_palindrome("")
+    reference: |
+      ```python
+      def is_palindrome(s):
+          t = s.replace(" ", "").lower()
+          return t == t[::-1]
+      ```
+  - id: fizzbuzz
+    prompt: Write a function fizzbuzz(n) that returns the list of strings from 1 to n, where multiples of 3 become "Fizz", multiples of 5 "Buzz" and multiples of 15 "FizzBuzz".
+    grader:
+      type: tests
+      tests: |
+        assert fizzbuzz(5) == ["1", "2", "Fizz", "4", "Buzz"]
+        assert fizzbuzz(15)[-1] == "FizzBuzz"
+        assert fizzbuzz(0) == []
+    reference: |
+      ```python
+      def fizzbuzz(n):
+          return ["FizzBuzz" if i % 15 == 0 else "Fizz" if i % 3 == 0 else "Buzz" if i % 5 == 0 else str(i) for i in range(1, n + 1)]
+      ```
+  - id: merge
+    prompt: Write a function merge(a, b) that merges two already sorted lists into one sorted list, without using sort or sorted.
+    grader:
+      type: tests
+      tests: |
+        assert merge([1, 4, 9], [2, 3, 10]) == [1, 2, 3, 4, 9, 10]
+        assert merge([], [1, 2]) == [1, 2]
+        assert merge([5], []) == [5]
+        assert merge([1, 1], [1]) == [1, 1, 1]
+    reference: |
+      ```python
+      def merge(a, b):
+          i = j = 0
+          out = []
+          while i < len(a) and j < len(b):
+              if a[i] <= b[j]:
+                  out.append(a[i]); i += 1
+              else:
+                  out.append(b[j]); j += 1
+          return out + a[i:] + b[j:]
+      ```
+  - id: word-count
+    prompt: "Write a function word_count(text) that returns a dict {word: occurrences}, case-insensitive, ignoring punctuation (. , ; : ! ?)."
+    grader:
+      type: tests
+      tests: |
+        assert word_count("The cat and the dog.") == {"the": 2, "cat": 1, "and": 1, "dog": 1}
+        assert word_count("Yes! yes? NO.") == {"yes": 2, "no": 1}
+        assert word_count("") == {}
+    reference: |
+      ```python
+      def word_count(text):
+          for p in ".,;:!?":
+              text = text.replace(p, " ")
+          out = {}
+          for w in text.lower().split():
+              out[w] = out.get(w, 0) + 1
+          return out
+      ```
+  - id: run-length
+    prompt: 'Write a function compress(s) that run-length encodes a string: each run of identical characters becomes the character followed by its length. Example: "aaabcc" becomes "a3b1c2".'
+    grader:
+      type: tests
+      tests: |
+        assert compress("aaabcc") == "a3b1c2"
+        assert compress("") == ""
+        assert compress("z") == "z1"
+        assert compress("aabbaa") == "a2b2a2"
+    reference: |
+      ```python
+      def compress(s):
+          out, i = [], 0
+          while i < len(s):
+              j = i
+              while j < len(s) and s[j] == s[i]:
+                  j += 1
+              out.append(f"{s[i]}{j - i}")
+              i = j
+          return "".join(out)
+      ```
+  - id: days-between
+    prompt: Write a function days_between(d1, d2) that takes two dates formatted "YYYY-MM-DD" and returns the number of days between them (always positive).
+    grader:
+      type: tests
+      tests: |
+        assert days_between("2026-12-01", "2027-02-28") == 89
+        assert days_between("2027-02-28", "2026-12-01") == 89
+        assert days_between("2024-02-28", "2024-03-01") == 2
+        assert days_between("2026-01-01", "2026-01-01") == 0
+    reference: |
+      ```python
+      from datetime import date
+      def days_between(d1, d2):
+          return abs((date.fromisoformat(d2) - date.fromisoformat(d1)).days)
+      ```

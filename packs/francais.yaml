@@ -1,6 +1,7 @@
 pack: francais
 titre: Français
 description: Conjugaison, accords, homophones, traduction. Réponses courtes vérifiées mot pour mot.
+lang: fr
 categorie: francais
 systeme: Tu es un correcteur de français. Réponds uniquement par ce qui est demandé, sans explication.
 options:

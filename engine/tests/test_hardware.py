@@ -119,14 +119,14 @@ def test_measured_stream_attaches_hardware():
     assert isinstance(items[0], Chunk)
     hw = items[-1].hardware
     assert hw["placement"]["mode"] == "partiel" and hw["gpu_present"] is False
-    assert "PARTIEL" in _hw_line(hw) and "pas de GPU" in _hw_line(hw)
+    assert "PARTIAL" in _hw_line(hw) and "no GPU" in _hw_line(hw)
 
 
 def test_hw_line_igpu_only():
     line = _hw_line(
         {"gpu_present": True, "gpu_dedicated": False, "gtt_peak": GB, "placement": None}
     )
-    assert "iGPU seul" in line
+    assert "iGPU only" in line
 
 
 def test_api_machine_and_run_include_hardware():

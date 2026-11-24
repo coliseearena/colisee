@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from colisee_engine.i18n import T
+
 SOURCE = "vitesse"
 
 
@@ -31,10 +33,13 @@ def speed_verdict(fight: dict) -> dict | None:
     names = {e["slot"]: e["model"].split("/", 1)[-1] for e in fight["entries"]}
     if len(first) > 1:
         outcome, winner = "egalite", None
-        reason = f"Ex æquo en {best:.1f} s"
+        reason = T(f"Tie in {best:.1f} s", f"Ex æquo en {best:.1f} s")
     else:
         outcome, winner = "gagnant", first[0]
-        reason = f"{names[winner]} arrive en premier, en {best:.1f} s (chargement exclu)"
+        reason = T(
+            f"{names[winner]} finishes first, in {best:.1f} s (loading excluded)",
+            f"{names[winner]} arrive en premier, en {best:.1f} s (chargement exclu)",
+        )
     return {
         "judge": SOURCE,
         "outcome": outcome,
@@ -51,16 +56,27 @@ def _score_verdict(fight: dict, times: dict[str, float], scores: dict[str, float
     best = order[0]
     if scores[best] == 0:
         outcome, winner = "tous_mauvais", None
-        reason = "Aucune réponse ne passe le juge automatique"
+        reason = T(
+            "No answer passes the automatic grader", "Aucune réponse ne passe le juge automatique"
+        )
     elif len(order) > 1 and (scores[order[1]], times[order[1]]) == (scores[best], times[best]):
         outcome, winner = "egalite", None
-        reason = f"Ex æquo : {scores[best]:.0%} au juge, même temps"
+        reason = T(
+            f"Tie: {scores[best]:.0%} from the grader, same time",
+            f"Ex æquo : {scores[best]:.0%} au juge, même temps",
+        )
     else:
         outcome, winner = "gagnant", best
         tied = [s for s in order if scores[s] == scores[best]]
-        reason = f"{names[best]} : {scores[best]:.0%} au juge automatique"
+        reason = T(
+            f"{names[best]}: {scores[best]:.0%} from the automatic grader",
+            f"{names[best]} : {scores[best]:.0%} au juge automatique",
+        )
         if len(tied) > 1:
-            reason += f", départagé à la vitesse ({times[best]:.1f} s)"
+            reason += T(
+                f", tie broken on speed ({times[best]:.1f} s)",
+                f", départagé à la vitesse ({times[best]:.1f} s)",
+            )
     return {
         "judge": "score+vitesse",
         "outcome": outcome,

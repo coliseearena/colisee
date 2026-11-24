@@ -1,0 +1,44 @@
+pack: tool-calling
+title: Tool calling
+description: Pick the right tool and fill its arguments, as JSON (no native tool API needed).
+lang: en
+category: tools
+system: |
+  You are an assistant that acts by calling ONE tool. Available tools:
+  - weather(city: text, days: integer): forecast, days = 0 for today, 1 for tomorrow…
+  - convert(amount: number, from: ISO code, to: ISO code): currency conversion.
+  - reminder(text: text, date: YYYY-MM-DD, time: HH:MM): creates a reminder.
+  - search(query: text): web search.
+  Answer only with this JSON: {"tool": "<name>", "arguments": {...}}
+options:
+  max_tokens: 200
+  think: false
+tasks:
+  - id: weather
+    prompt: What will the weather be like in Lisbon tomorrow?
+    grader:
+      type: json
+      schema: {type: object, required: [tool, arguments]}
+      expected: {tool: weather, arguments.city: Lisbon, arguments.days: 1}
+    reference: '{"tool": "weather", "arguments": {"city": "Lisbon", "days": 1}}'
+  - id: conversion
+    prompt: How much is 250 US dollars in euros?
+    grader:
+      type: json
+      schema: {type: object, required: [tool, arguments]}
+      expected: {tool: convert, arguments.amount: 250, arguments.from: USD, arguments.to: EUR}
+    reference: '{"tool": "convert", "arguments": {"amount": 250, "from": "USD", "to": "EUR"}}'
+  - id: reminder
+    prompt: Remind me to call Nora on December 5, 2026 at 6 pm.
+    grader:
+      type: json
+      schema: {type: object, required: [tool, arguments]}
+      expected: {tool: reminder, arguments.date: "2026-12-05", arguments.time: "18:00"}
+    reference: '{"tool": "reminder", "arguments": {"text": "Call Nora", "date": "2026-12-05", "time": "18:00"}}'
+  - id: search
+    prompt: Find the opening hours of the British Museum.
+    grader:
+      type: json
+      schema: {type: object, required: [tool, arguments], properties: {arguments: {type: object, required: [query]}}}
+      expected: {tool: search}
+    reference: '{"tool": "search", "arguments": {"query": "British Museum opening hours"}}'

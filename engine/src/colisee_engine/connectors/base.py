@@ -40,6 +40,10 @@ class GenOptions:
     seed: int | None = None
     max_tokens: int | None = None
     think: bool | None = None  # None = comportement par défaut du modèle
+    top_k: int | None = None
+    top_p: float | None = None
+    repeat_penalty: float | None = None
+    num_ctx: int | None = None  # Ollama : taille du contexte
 
 
 @dataclass(frozen=True)

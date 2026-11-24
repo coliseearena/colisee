@@ -17,12 +17,12 @@ from dataclasses import asdict, dataclass
 BASE = 1000.0
 K = 32.0
 CATEGORIES = ("general", "code", "resume", "francais", "outils")
-CATEGORY_LABELS = {
-    "general": "Général",
+CATEGORY_LABELS = {  # anglais ; libellés FR dans i18n.CATEGORY_LABELS
+    "general": "General",
     "code": "Code",
-    "resume": "Résumé",
-    "francais": "Français",
-    "outils": "Outils",
+    "resume": "Summaries",
+    "francais": "French",
+    "outils": "Tool calling",
 }
 OUTCOMES = ("gagnant", "egalite", "tous_mauvais")
 

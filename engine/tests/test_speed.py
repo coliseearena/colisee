@@ -19,7 +19,7 @@ def test_fastest_wins_loading_excluded():
     v = speed_verdict(f)
     assert v["outcome"] == "gagnant" and v["winner_slot"] == "B" and v["judge"] == "vitesse"
     assert v["scores"] == {"A": 9.0, "B": 1.6, "C": 4.0}
-    assert "vif arrive en premier, en 1.6 s" in v["reason"]
+    assert "vif finishes first, in 1.6 s" in v["reason"]
 
 
 def test_tie_failed_entries_and_too_few():

@@ -1,0 +1,63 @@
+pack: json-extraction
+title: JSON extraction
+description: Pull precise facts out of free text, in a strict JSON format.
+lang: en
+category: general
+system: You extract data. Answer only with a valid JSON object, no text around it.
+options:
+  max_tokens: 300
+  think: false
+tasks:
+  - id: invoice
+    prompt: |
+      From this invoice, extract a JSON with the keys "number", "date" (YYYY-MM-DD), "total" (number) and "currency" (ISO code).
+
+      INVOICE No. INV-2026-0412, issued November 14, 2026. Maintenance service: $1,250.00. Amount due: 1250 USD.
+    grader:
+      type: json
+      schema: {type: object, required: [number, date, total, currency], properties: {total: {type: number}}}
+      expected: {number: INV-2026-0412, date: "2026-11-14", total: 1250, currency: USD}
+    reference: '{"number": "INV-2026-0412", "date": "2026-11-14", "total": 1250, "currency": "USD"}'
+  - id: contact
+    prompt: |
+      From this email signature, extract a JSON with the keys "name", "email", "phone" and "company".
+
+      Best regards,
+      Maya Okafor — Head of Sales
+      Northwind Studio · maya.okafor@northwind.studio · +1 415 555 0199
+    grader:
+      type: json
+      schema: {type: object, required: [name, email, phone, company]}
+      expected: {name: Maya Okafor, email: maya.okafor@northwind.studio, company: Northwind Studio}
+    reference: '{"name": "Maya Okafor", "email": "maya.okafor@northwind.studio", "phone": "+1 415 555 0199", "company": "Northwind Studio"}'
+  - id: meeting
+    prompt: |
+      Extract a JSON with the keys "date" (YYYY-MM-DD), "time" (HH:MM, 24 h), "place" and "participants" (list of first names, in order of appearance).
+
+      Kickoff meeting on Thursday, December 3, 2026 at 2:30 pm in room B, with Liam and Sofia.
+    grader:
+      type: json
+      schema:
+        type: object
+        required: [date, time, place, participants]
+        properties: {participants: {type: array, items: {type: string}, minItems: 2, maxItems: 2}}
+      expected: {date: "2026-12-03", time: "14:30", place: room B, participants.0: Liam, participants.1: Sofia}
+    reference: '{"date": "2026-12-03", "time": "14:30", "place": "room B", "participants": ["Liam", "Sofia"]}'
+  - id: order
+    prompt: |
+      Extract the order as JSON: {"items": [{"name": ..., "quantity": number}, ...]} in the order of the message.
+
+      Hi, I'd like 3 baguettes, 12 croissants and one apple pie for Saturday. Thanks!
+    grader:
+      type: json
+      schema:
+        type: object
+        required: [items]
+        properties:
+          items:
+            type: array
+            minItems: 3
+            maxItems: 3
+            items: {type: object, required: [name, quantity], properties: {quantity: {type: number}}}
+      expected: {items.0.quantity: 3, items.1.quantity: 12, items.2.quantity: 1}
+    reference: '{"items": [{"name": "baguette", "quantity": 3}, {"name": "croissant", "quantity": 12}, {"name": "apple pie", "quantity": 1}]}'

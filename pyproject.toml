@@ -18,3 +18,10 @@ known-first-party = ["colisee_engine"]
 "engine/tests/*" = ["E501"]  # données de test sur une ligne
 "engine/src/colisee_engine/catalog.py" = ["E501"]  # une entrée de catalogue par ligne
 "engine/src/colisee_engine/community.py" = ["E501"]  # gabarit HTML de la page publique
+# Messages bilingues T("…", "…") : une ligne chacun, plus lisible que coupé.
+"engine/src/colisee_engine/app.py" = ["E501"]
+"engine/src/colisee_engine/fight.py" = ["E501"]
+"engine/src/colisee_engine/cli.py" = ["E501"]
+"engine/src/colisee_engine/advice.py" = ["E501"]
+"engine/src/colisee_engine/graders.py" = ["E501"]
+"engine/src/colisee_engine/packs.py" = ["E501"]

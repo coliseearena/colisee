@@ -45,9 +45,9 @@ GPUS = [
 GPU_EFFICIENCY = 0.6
 
 USAGES = {
-    "code": "le code",
-    "resume": "les résumés",
-    "francais": "le français",
-    "outils": "l'appel d'outils",
-    "general": "l'usage général",
+    "code": ("code", "le code"),
+    "resume": ("summaries", "les résumés"),
+    "francais": ("French", "le français"),
+    "outils": ("tool calling", "l'appel d'outils"),
+    "general": ("general use", "l'usage général"),
 }

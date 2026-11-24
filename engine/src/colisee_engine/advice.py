@@ -16,6 +16,7 @@ import statistics
 
 from colisee_engine.catalog import CATALOGUE, GPU_EFFICIENCY, GPUS, QUANT_BITS, USAGES
 from colisee_engine.elo import compute, params_billions
+from colisee_engine.i18n import T
 
 GB = 1024**3
 OVERHEAD_GB = 0.35
@@ -68,9 +69,12 @@ def fit(size_gb: float, machine: dict, available_gb: float) -> dict:
     if vram and size_gb <= vram * 0.95:
         mode, label = "gpu", "100 % GPU"
     elif vram:
-        mode, label = "partiel", f"déborde en RAM ({vram:.0f} Go de VRAM)"
+        mode, label = (
+            "partiel",
+            T(f"spills to RAM ({vram:.0f} GB VRAM)", f"déborde en RAM ({vram:.0f} Go de VRAM)"),
+        )
     else:
-        mode, label = "cpu", "en RAM (pas de GPU dédié)"
+        mode, label = "cpu", T("in RAM (no dedicated GPU)", "en RAM (pas de GPU dédié)")
     fits = size_gb <= available_gb * RAM_MARGIN + (vram if mode != "cpu" else 0)
     return {"mode": mode, "label": label, "fits": fits}
 
@@ -129,8 +133,8 @@ def usage_verdicts(db, models: dict[str, dict]) -> list[dict]:
     votes_by_cat = {c: compute(db.votes("votes"), c)[0] for c in USAGES}
     speed_by_cat = {c: compute(db.votes("auto"), c)[0] for c in USAGES}
     out = []
-    for cat, label in USAGES.items():
-        v = {"usage": cat, "label": label, "keep": None, "source": None, "why": "", "fast": None}
+    for cat, pair in USAGES.items():
+        v = {"usage": cat, "label": T(*pair), "keep": None, "source": None, "why": "", "fast": None}
         sc = scores.get(cat, {})
         if sc:
             best = sorted(
@@ -139,7 +143,10 @@ def usage_verdicts(db, models: dict[str, dict]) -> list[dict]:
             )
             name, s = best[0]
             v.update(keep=name, source="packs", score=s["score"], epreuves=s["epreuves"])
-            v["why"] = f"{s['score']:.0%} aux épreuves jugées ({s['epreuves']} épreuves)"
+            v["why"] = T(
+                f"{s['score']:.0%} on graded tasks ({s['epreuves']} tasks)",
+                f"{s['score']:.0%} aux épreuves jugées ({s['epreuves']} épreuves)",
+            )
             v["ranking"] = [
                 {"model": m, "score": d["score"], "tok_s": models.get(m, {}).get("tok_s")}
                 for m, d in best
@@ -147,14 +154,22 @@ def usage_verdicts(db, models: dict[str, dict]) -> list[dict]:
         elif votes_by_cat[cat]:
             r = votes_by_cat[cat][0]
             v.update(
-                keep=r.model, source="votes", why=f"ELO {round(r.elo)} sur {r.duels} duels votés"
+                keep=r.model,
+                source="votes",
+                why=T(
+                    f"ELO {round(r.elo)} over {r.duels} voted duels",
+                    f"ELO {round(r.elo)} sur {r.duels} duels votés",
+                ),
             )
         elif speed_by_cat[cat]:
             r = speed_by_cat[cat][0]
             v.update(
                 keep=r.model,
                 source="vitesse",
-                why="le plus rapide de tes combats (qualité non mesurée)",
+                why=T(
+                    "fastest in your fights (quality not measured)",
+                    "le plus rapide de tes combats (qualité non mesurée)",
+                ),
             )
         # Alternative rapide : parmi les modèles à ≥ 90 % du meilleur score, le plus rapide.
         if v.get("ranking"):
@@ -209,9 +224,9 @@ def advise(db, machine: dict, installed: list[dict], available_bytes: int) -> di
                 "active_b": act if act != p else None,
                 "quant": m.get("quantization"),
                 "size_gb": round(size, 2) if size else None,
-                "size_source": "mesurée" if mm.get("size_gb") else "estimée",
+                "size_source": "measured" if mm.get("size_gb") else "estimated",
                 "tok_s": mm.get("tok_s") or est,
-                "tok_s_source": "mesuré" if mm.get("tok_s") else "estimé",
+                "tok_s_source": "measured" if mm.get("tok_s") else "estimated",
                 "runs": mm.get("runs", 0),
                 **({"fit": fit(size, machine, available_gb + size)} if size else {}),
             }
@@ -439,8 +454,12 @@ def gpu_verdict(gpus: list[dict]) -> list[dict]:
                 "speedup": g["median_speedup"],
                 "biggest": g["biggest"],
                 "text": (
-                    f"{vram} Go ({g['nom']}) : tes modèles ×{g['median_speedup'] or '?'} plus "
-                    f"rapides, jusqu'à {g['biggest']} en VRAM ({len(new)} modèles du catalogue)"
+                    T(
+                        f"{vram} GB ({g['nom']}): your models ×{g['median_speedup'] or '?'} faster, "
+                        f"up to {g['biggest']} in VRAM ({len(new)} catalogue models)",
+                        f"{vram} Go ({g['nom']}) : tes modèles ×{g['median_speedup'] or '?'} plus "
+                        f"rapides, jusqu'à {g['biggest']} en VRAM ({len(new)} modèles du catalogue)",
+                    )
                 ),
             }
         )

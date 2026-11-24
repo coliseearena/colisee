@@ -1,6 +1,7 @@
 pack: code-python
 titre: Code Python
 description: Six fonctions courantes, vérifiées par des tests unitaires exécutés en bac à sable.
+lang: fr
 categorie: code
 systeme: >-
   Tu es un développeur Python. Réponds uniquement avec le code demandé, dans un seul bloc

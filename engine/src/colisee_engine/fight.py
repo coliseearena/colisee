@@ -28,12 +28,13 @@ from colisee_engine.connectors import Chunk, Done, GenOptions, Registry
 from colisee_engine.db import DB
 from colisee_engine.elo import CATEGORIES
 from colisee_engine.hardware import machine_profile
+from colisee_engine.i18n import T
 from colisee_engine.measure import measured_stream
 from colisee_engine.speed import speed_verdict
 
 DEFAULTS = GenOptions(temperature=0.0, seed=42, max_tokens=512)
 MODES = ("auto", "parallele", "relais")
-SLOTS = "ABCD"
+SLOTS = "ABCDEF"
 OLLAMA_DEFAULT_MAX_LOADED = 3  # valeur d'Ollama quand OLLAMA_MAX_LOADED_MODELS n'est pas défini
 MEMORY_MARGIN = 1.2  # contexte, KV cache et marge de sécurité
 
@@ -49,6 +50,10 @@ class FightSpec:
     mode: str = "auto"
     think: bool | None = None
     category: str = "general"
+    top_k: int | None = None
+    top_p: float | None = None
+    repeat_penalty: float | None = None
+    num_ctx: int | None = None
     # Renseignés pour une épreuve de pack :
     pack_run_id: str | None = None
     epreuve: str | None = None
@@ -60,19 +65,37 @@ class FightSpec:
             DEFAULTS.seed if self.seed is None else self.seed,
             DEFAULTS.max_tokens if self.max_tokens is None else self.max_tokens,
             self.think,
+            top_k=self.top_k,
+            top_p=self.top_p,
+            repeat_penalty=self.repeat_penalty,
+            num_ctx=self.num_ctx,
         )
 
     def validate(self) -> None:
-        if not 2 <= len(self.models) <= 4:
-            raise ValueError("un combat oppose 2 à 4 modèles")
+        if not 2 <= len(self.models) <= len(SLOTS):
+            raise ValueError(
+                T(
+                    f"a fight needs 2 to {len(SLOTS)} models",
+                    f"un combat oppose 2 à {len(SLOTS)} modèles",
+                )
+            )
         if len(set(self.models)) != len(self.models):
-            raise ValueError("un modèle ne peut pas s'affronter lui-même")
+            raise ValueError(
+                T("a model cannot fight itself", "un modèle ne peut pas s'affronter lui-même")
+            )
         if self.mode not in MODES:
-            raise ValueError(f"mode inconnu : {self.mode} ({', '.join(MODES)})")
+            raise ValueError(
+                T(
+                    f"unknown mode: {self.mode} (auto, relay, parallel)",
+                    f"mode inconnu : {self.mode} (auto, relais, parallele)",
+                )
+            )
         if not self.prompt.strip():
-            raise ValueError("prompt vide")
+            raise ValueError(T("empty prompt", "prompt vide"))
         if self.category not in CATEGORIES:
-            raise ValueError(f"catégorie inconnue : {self.category} ({', '.join(CATEGORIES)})")
+            raise ValueError(
+                T(f"unknown category: {self.category}", f"catégorie inconnue : {self.category}")
+            )
 
 
 # --- Choix du mode ----------------------------------------------------------------------------
@@ -112,29 +135,47 @@ def plan_mode(
 ) -> tuple[str, str]:
     """→ (mode, raison). `sizes` et `kinds` sont indexés par `moteur/modèle` et par moteur."""
     if requested == "relais":
-        return "relais", "demandé"
+        return "relais", T("requested", "demandé")
     if not gpu_dedicated:
-        reason = "CPU seul : en parallèle, les modèles se disputent les cœurs"
+        reason = T(
+            "CPU only: in parallel the models fight over the cores",
+            "CPU seul : en parallèle, les modèles se disputent les cœurs",
+        )
         if requested == "auto":
             return "relais", reason
-        return "parallele", f"forcé ; {reason}, débit très dégradé"
+        return "parallele", T(
+            f"forced; {reason}, much slower", f"forcé ; {reason}, débit très dégradé"
+        )
     per_backend: dict[str, int] = defaultdict(int)
     for m in models:
         per_backend[m.split("/", 1)[0]] += 1
     for backend, n in per_backend.items():
         if kinds.get(backend) == "ollama" and n > max_loaded:
-            reason = f"{n} modèles sur {backend}, limite OLLAMA_MAX_LOADED_MODELS={max_loaded}"
-            return ("relais", reason) if requested == "auto" else ("parallele", f"forcé ; {reason}")
+            reason = T(
+                f"{n} models on {backend}, limit OLLAMA_MAX_LOADED_MODELS={max_loaded}",
+                f"{n} modèles sur {backend}, limite OLLAMA_MAX_LOADED_MODELS={max_loaded}",
+            )
+            return ("relais", reason) if requested == "auto" else ("parallele", _forced(reason))
     known = [sizes.get(m) for m in models]
     if any(s is None for s in known):
-        reason = "taille d'au moins un modèle inconnue"
-        return ("relais", reason) if requested == "auto" else ("parallele", f"forcé ; {reason}")
+        reason = T("size of at least one model unknown", "taille d'au moins un modèle inconnue")
+        return ("relais", reason) if requested == "auto" else ("parallele", _forced(reason))
     need = int(sum(known) * MEMORY_MARGIN)  # type: ignore[arg-type]
     gb = 1024**3
     if need > available_bytes:
-        reason = f"besoin ≈ {need / gb:.1f} Go, disponible {available_bytes / gb:.1f} Go"
-        return ("relais", reason) if requested == "auto" else ("parallele", f"forcé ; {reason}")
-    return "parallele", f"tient en mémoire (≈ {need / gb:.1f} Go sur {available_bytes / gb:.1f} Go)"
+        reason = T(
+            f"needs ≈ {need / gb:.1f} GB, {available_bytes / gb:.1f} GB available",
+            f"besoin ≈ {need / gb:.1f} Go, disponible {available_bytes / gb:.1f} Go",
+        )
+        return ("relais", reason) if requested == "auto" else ("parallele", _forced(reason))
+    return "parallele", T(
+        f"fits in memory (≈ {need / gb:.1f} of {available_bytes / gb:.1f} GB)",
+        f"tient en mémoire (≈ {need / gb:.1f} Go sur {available_bytes / gb:.1f} Go)",
+    )
+
+
+def _forced(reason: str) -> str:
+    return T(f"forced; {reason}", f"forcé ; {reason}")
 
 
 def text_hash(text: str) -> str:
@@ -191,7 +232,12 @@ class Arena:
         for m in spec.models:
             backend, sep, _ = m.partition("/")
             if not sep or backend not in self.registry.connectors:
-                raise ValueError(f"modèle attendu sous la forme moteur/modèle : {m}")
+                raise ValueError(
+                    T(
+                        f"model expected as engine/model: {m}",
+                        f"modèle attendu sous la forme moteur/modèle : {m}",
+                    )
+                )
         fid = self.db.create_fight(
             spec.prompt,
             spec.system,
@@ -319,7 +365,7 @@ class Arena:
             try:
                 g = grade(e["text"] or "", f["juge"])
             except Exception as err:  # un juge en panne ne casse pas le combat
-                g = {"score": 0.0, "details": [{"ok": False, "check": "juge", "info": str(err)}]}
+                g = {"score": 0.0, "details": [{"ok": False, "check": "grader", "info": str(err)}]}
             self.db.update_entry(fid, e["slot"], score=g["score"], score_detail=g)
 
     def _speed_verdict(self, fid: str) -> None:
@@ -343,7 +389,12 @@ class Arena:
         kinds = {b["name"]: b["kind"] for b in found["backends"]}
         missing = [m for m in models if m not in sizes]
         if missing:
-            raise LookupError(f"modèle introuvable : {', '.join(missing)}")
+            raise LookupError(
+                T(
+                    f"model not found: {', '.join(missing)}",
+                    f"modèle introuvable : {', '.join(missing)}",
+                )
+            )
         # Les modèles déjà chargés dans Ollama sont récupérables (il les décharge au besoin).
         available = psutil.virtual_memory().available
         for c in self.registry.connectors.values():

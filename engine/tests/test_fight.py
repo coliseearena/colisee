@@ -100,11 +100,11 @@ def test_plan_mode_rules():
     assert plan_mode("auto", ["o/a", "o/b"], sizes, kinds, 5 * GB, 4)[0] == "relais"  # mémoire
     assert plan_mode("auto", ["o/a", "o/b"], sizes, kinds, 20 * GB, 1)[0] == "relais"  # limite
     assert plan_mode("auto", ["o/a", "o/x"], sizes, kinds, 20 * GB, 4)[0] == "relais"  # inconnue
-    assert plan_mode("relais", ["o/a", "o/b"], sizes, kinds, 20 * GB, 4) == ("relais", "demandé")
+    assert plan_mode("relais", ["o/a", "o/b"], sizes, kinds, 20 * GB, 4) == ("relais", "requested")
     cpu = plan_mode("auto", ["o/a", "o/b"], sizes, kinds, 20 * GB, 4, gpu_dedicated=False)
-    assert cpu[0] == "relais" and "CPU seul" in cpu[1]
+    assert cpu[0] == "relais" and "CPU only" in cpu[1]
     forced = plan_mode("parallele", ["o/a", "o/b"], sizes, kinds, 1 * GB, 1, gpu_dedicated=False)
-    assert forced[0] == "parallele" and forced[1].startswith("forcé")
+    assert forced[0] == "parallele" and forced[1].startswith("forced")
 
 
 def test_ollama_max_loaded(monkeypatch):
@@ -128,7 +128,7 @@ def test_spec_validation():
     with pytest.raises(ValueError):
         spec("a", "a").validate()
     with pytest.raises(ValueError):
-        spec("a", "b", "c", "d", "big").validate()
+        FightSpec(models=[f"fake/m{i}" for i in range(7)], prompt="P").validate()  # 6 max
     with pytest.raises(ValueError):
         spec("a", "b", mode="turbo").validate()
     o = spec("a", "b").options()
@@ -161,7 +161,7 @@ def test_relay_fight_runs_one_by_one(monkeypatch):
         return f, conn.max_active, conn.calls
 
     f, max_active, calls = run(with_arena(go))
-    assert f["mode"] == "relais" and "CPU seul" in f["mode_reason"]
+    assert f["mode"] == "relais" and "CPU only" in f["mode_reason"]
     assert max_active == 1 and calls == ["a", "b", "c"]
 
 
@@ -205,7 +205,7 @@ def test_unknown_model_is_an_error():
         return await arena.wait(arena.submit(spec("a", "nope")))
 
     f = run(with_arena(go))
-    assert f["status"] == "erreur" and "introuvable" in f["error"]
+    assert f["status"] == "erreur" and "not found" in f["error"]
 
 
 def test_queue_runs_fights_in_order():
@@ -315,3 +315,73 @@ def test_api_fight_lifecycle():
         assert c.post(f"/v1/fights/{fid}/resume").status_code == 409
         assert c.get("/v1/fights/inconnu").status_code == 404
         assert len(c.get("/v1/fights").json()) == 2
+
+
+def test_six_models_and_sampling_options_reach_the_engine():
+    seen = []
+
+    class Spy(FakeConn):
+        async def stream(self, model, prompt, opts=None, system=None):
+            seen.append(opts)
+            async for x in super().stream(model, prompt, opts, system):
+                yield x
+
+    async def go(arena, conn):
+        fid = arena.submit(
+            spec(
+                "a",
+                "b",
+                "c",
+                "d",
+                "big",
+                "x",
+                top_k=20,
+                top_p=0.9,
+                repeat_penalty=1.1,
+                num_ctx=8192,
+            )
+        )
+        return await arena.wait(fid)
+
+    conn = Spy()
+
+    async def lm():
+        return [ModelInfo("fake", n, size_bytes=1) for n in ("a", "b", "c", "d", "big", "x")]
+
+    conn.list_models = lm
+    f = run(with_arena(go, conn))
+    assert [e["slot"] for e in f["entries"]] == list("ABCDEF") and f["status"] == "termine"
+    assert all(
+        o.top_k == 20 and o.top_p == 0.9 and o.repeat_penalty == 1.1 and o.num_ctx == 8192
+        for o in seen
+    )
+
+
+def test_api_accepts_english_aliases_and_language_header():
+    reg = Registry([FakeConn()])
+    with TestClient(create_app(registry=reg, db=DB(":memory:"), sampler_factory=sampler)) as c:
+        r = c.post(
+            "/v1/fights",
+            json={
+                "models": ["fake/a", "fake/b"],
+                "prompt": "P",
+                "mode": "relay",
+                "category": "summary",
+            },
+        )
+        fid = r.json()["id"]
+        c.get(f"/v1/fights/{fid}/events")
+        f = c.get(f"/v1/fights/{fid}").json()
+        assert f["mode_requested"] == "relais" and f["category"] == "resume"
+        assert (
+            c.post(f"/v1/fights/{fid}/vote", json={"outcome": "tie"}).json()["vote"]["outcome"]
+            == "egalite"
+        )
+        assert "unknown fight" in c.get("/v1/fights/nope").json()["detail"]
+        assert (
+            "combat inconnu"
+            in c.get("/v1/fights/nope", headers={"X-Colisee-Lang": "fr"}).json()["detail"]
+        )
+        assert (
+            c.post("/v1/fights", json={"models": ["fake/a"] * 7, "prompt": "P"}).status_code == 422
+        )

@@ -182,7 +182,7 @@ class DB:
                 self._c.execute(
                     "INSERT INTO entries(fight_id, slot, model, status)"
                     " VALUES (?,?,?, 'en_attente')",
-                    (fid, "ABCD"[i], m),
+                    (fid, "ABCDEF"[i], m),
                 )
             self._c.execute("COMMIT")
         return fid

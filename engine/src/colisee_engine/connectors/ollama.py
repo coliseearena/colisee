@@ -69,6 +69,10 @@ class OllamaConnector:
                 "temperature": opts.temperature,
                 "seed": opts.seed,
                 "num_predict": opts.max_tokens,
+                "top_k": opts.top_k,
+                "top_p": opts.top_p,
+                "repeat_penalty": opts.repeat_penalty,
+                "num_ctx": opts.num_ctx,
             }.items()
             if v is not None
         }
@@ -111,6 +115,30 @@ class OllamaConnector:
             if final.get("eval_duration") and tokens:
                 m.server_tok_s = tokens / (final["eval_duration"] / NS)
         yield Done(sw.finish(m, tokens), "".join(text), "".join(reasoning))
+
+    async def pull(self, name: str) -> AsyncIterator[dict]:
+        """Download a model; yields Ollama progress events {status, total?, completed?}."""
+        async with self._http.stream(
+            "POST",
+            "/api/pull",
+            json={"model": name, "stream": True},
+            timeout=httpx.Timeout(10, read=None),
+        ) as r:
+            if r.status_code != 200:
+                raise ConnectorError(
+                    f"{self.name}: {r.status_code} {(await r.aread()).decode()[:200]}"
+                )
+            async for line in r.aiter_lines():
+                if line.strip():
+                    ev = json.loads(line)
+                    if "error" in ev:
+                        raise ConnectorError(f"{self.name}: {ev['error']}")
+                    yield ev
+
+    async def delete(self, name: str) -> None:
+        r = await self._http.request("DELETE", "/api/delete", json={"model": name})
+        if r.status_code != 200:
+            raise ConnectorError(f"{self.name}: {r.status_code} {r.text[:200]}")
 
     async def loaded_bytes(self) -> int:
         """Mémoire des modèles chargés : Ollama la libère s'il doit en charger d'autres."""

@@ -1,6 +1,7 @@
 pack: resume
 titre: Résumé
 description: Résumer en une phrase courte sans perdre l'essentiel. Vérifie longueur, mots-clés et langue.
+lang: fr
 categorie: resume
 systeme: Tu résumes des textes en français. Réponds uniquement par le résumé demandé.
 options:

@@ -11,6 +11,49 @@ import yaml
 from colisee_engine.elo import CATEGORIES
 from colisee_engine.graders import GRADERS
 from colisee_engine.hardware import data_dir
+from colisee_engine.i18n import CATEGORY_ALIASES, T
+
+# Clés anglaises (format documenté) → clés internes historiques (françaises, toujours acceptées).
+PACK_KEYS = {"title": "titre", "category": "categorie", "system": "systeme", "tasks": "epreuves"}
+TASK_KEYS = {"grader": "juge", "system": "systeme"}
+GRADER_KEYS = {"criteria": "criteres", "expected": "attendu"}
+CRITERION_KEYS = {
+    "contains": "contient", "not_contains": "absent", "max_words": "mots_max",
+    "min_words": "mots_min", "language": "langue",
+}  # fmt: skip
+
+
+def _rename(d: dict, keys: dict) -> dict:
+    return {keys.get(k, k): v for k, v in d.items()}
+
+
+def normalize(pack: dict) -> dict:
+    """Accepte le format anglais (title, tasks, grader, criteria…) et le format français."""
+    if not isinstance(pack, dict):
+        return pack
+    p = _rename(pack, PACK_KEYS)
+    if isinstance(p.get("categorie"), str):
+        p["categorie"] = CATEGORY_ALIASES.get(p["categorie"], p["categorie"])
+    tasks = []
+    for e in p.get("epreuves") or []:
+        if not isinstance(e, dict):
+            tasks.append(e)
+            continue
+        e = _rename(e, TASK_KEYS)
+        if isinstance(e.get("juge"), dict):
+            j = _rename(e["juge"], GRADER_KEYS)
+            if j.get("type") == "criteria":
+                j["type"] = "criteres"
+            if isinstance(j.get("criteres"), list):
+                j["criteres"] = [
+                    _rename(c, CRITERION_KEYS) if isinstance(c, dict) else c for c in j["criteres"]
+                ]
+            e["juge"] = j
+        tasks.append(e)
+    if "epreuves" in p:
+        p["epreuves"] = tasks
+    return p
+
 
 REPO_PACKS = Path(__file__).resolve().parents[3] / "packs"
 
@@ -25,45 +68,70 @@ class PackError(ValueError):
 
 
 def validate(pack: dict, source: str = "?") -> dict:
+    pack = normalize(pack)
+
     def need(cond: bool, msg: str) -> None:
         if not cond:
             raise PackError(f"{source} : {msg}")
 
-    need(isinstance(pack, dict), "le fichier doit décrire un objet YAML")
+    need(
+        isinstance(pack, dict),
+        T("the file must describe a YAML object", "le fichier doit décrire un objet YAML"),
+    )
     need(
         isinstance(pack.get("pack"), str) and pack["pack"].strip(),
-        "champ `pack` (identifiant) requis",
+        T("`pack` field (identifier) required", "champ `pack` (identifiant) requis"),
     )
     pack.setdefault("titre", pack["pack"])
+    pack.setdefault("lang", "en")
     pack.setdefault("categorie", "general")
-    need(pack["categorie"] in CATEGORIES, f"catégorie inconnue : {pack['categorie']}")
+    need(
+        pack["categorie"] in CATEGORIES,
+        T(f"unknown category: {pack['categorie']}", f"catégorie inconnue : {pack['categorie']}"),
+    )
     eps = pack.get("epreuves")
-    need(isinstance(eps, list) and eps, "liste `epreuves` non vide requise")
+    need(
+        isinstance(eps, list) and eps,
+        T("non-empty `tasks` list required", "liste `epreuves` non vide requise"),
+    )
     seen = set()
     for i, e in enumerate(eps):
-        where = f"épreuve {i + 1}"
-        need(isinstance(e, dict), f"{where} : objet attendu")
+        where = T(f"task {i + 1}", f"épreuve {i + 1}")
+        need(isinstance(e, dict), T(f"{where}: object expected", f"{where} : objet attendu"))
         e.setdefault("id", f"e{i + 1}")
-        need(e["id"] not in seen, f"{where} : id en double ({e['id']})")
+        need(
+            e["id"] not in seen,
+            T(f"{where}: duplicate id ({e['id']})", f"{where} : id en double ({e['id']})"),
+        )
         seen.add(e["id"])
-        need(isinstance(e.get("prompt"), str) and e["prompt"].strip(), f"{where} : `prompt` requis")
+        need(
+            isinstance(e.get("prompt"), str) and e["prompt"].strip(),
+            T(f"{where}: `prompt` required", f"{where} : `prompt` requis"),
+        )
         j = e.get("juge")
         if j is None:
             continue  # pas de juge : rapidité et vote seulement
         need(
             isinstance(j, dict) and j.get("type") in GRADERS,
-            f"{where} : juge.type parmi {', '.join(GRADERS)}",
+            T(
+                f"{where}: grader.type among tests, json, criteria",
+                f"{where} : juge.type parmi {', '.join(GRADERS)}",
+            ),
         )
         if j["type"] == "tests":
-            need(bool(j.get("tests")), f"{where} : `tests` requis")
+            need(bool(j.get("tests")), T(f"{where}: `tests` required", f"{where} : `tests` requis"))
         if j["type"] == "json":
             need(
-                bool(j.get("schema") or j.get("attendu")), f"{where} : `schema` ou `attendu` requis"
+                bool(j.get("schema") or j.get("attendu")),
+                T(
+                    f"{where}: `schema` or `expected` required",
+                    f"{where} : `schema` ou `attendu` requis",
+                ),
             )
         if j["type"] == "criteres":
             need(
                 isinstance(j.get("criteres"), list) and j["criteres"],
-                f"{where} : liste `criteres` requise",
+                T(f"{where}: `criteria` list required", f"{where} : liste `criteres` requise"),
             )
     return pack
 
@@ -72,7 +140,9 @@ def load_file(path: Path) -> dict:
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
-        raise PackError(f"{path.name} : YAML invalide ({e})") from None
+        raise PackError(
+            T(f"{path.name}: invalid YAML ({e})", f"{path.name} : YAML invalide ({e})")
+        ) from None
     pack = validate(data, path.name)
     pack["_fichier"] = str(path)
     return pack
@@ -100,6 +170,12 @@ def summary(p: dict) -> dict:
         "titre": p["titre"],
         "description": p.get("description", ""),
         "categorie": p["categorie"],
+        "lang": p.get("lang", "en"),
         "epreuves": len(p["epreuves"]),
-        "juges": sorted({(e.get("juge") or {}).get("type", "aucun") for e in p["epreuves"]}),
+        "juges": sorted(
+            {
+                {"criteres": "criteria"}.get(t, t)
+                for t in ((e.get("juge") or {}).get("type", "none") for e in p["epreuves"])
+            }
+        ),
     }

@@ -87,7 +87,7 @@ def test_advise_without_measurements_uses_estimates_and_suggests_fitting_models(
         }
     ]
     a = advise(DB(":memory:"), CPU, installed, 8 * GB)
-    assert a["bandwidth_gbs"] is None and a["models"][0]["size_source"] == "estimée"
+    assert a["bandwidth_gbs"] is None and a["models"][0]["size_source"] == "estimated"
     assert all(s["size_gb"] <= 8 * 0.8 for s in a["suggestions"])  # tient dans 80 % de la RAM libre
     assert all(v["keep"] is None for v in a["verdicts"])
 
