@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en" data-lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colisée — the arena for local models</title>
+<meta name="description" content="Race your local LLMs side by side on your own machine, grade them with deterministic tests, vote blind, and keep the right model. Ollama, LM Studio, llama.cpp, vLLM. 100 % local.">
+<meta property="og:title" content="Colisée — the arena for local models">
+<meta property="og:description" content="Watch your local models race, grade them with real tests, keep the right one.">
+<meta property="og:image" content="assets/arena-reveal-en.png">
+<meta name="theme-color" content="#f6f7f9">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script>
+  // Langue et thème avant le premier rendu (pas de flash).
+  (function () {
+    var l = localStorage.getItem("colisee.lang") || ((navigator.language || "").startsWith("fr") ? "fr" : "en");
+    var t = (JSON.parse(localStorage.getItem("colisee.theme") || "{}").mode === "dark") ? "dark" : "light";
+    document.documentElement.dataset.lang = l; document.documentElement.lang = l; document.documentElement.dataset.theme = t;
+  })();
+</script>
+</head>
+<body>
+
+<header class="top"><div class="in">
+  <a class="brand" href="#top">
+    <svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="var(--accent)"/><path d="M12 46h40v5H12zM13 23h38v4H13z" fill="var(--accent-fg)"/><path d="M16 27h5v19h-5zM26 27h5v19h-5zM36 27h5v19h-5zM46 27h3v19h-3z" fill="var(--accent-fg)" opacity=".9"/><path d="M21 13c4 5 18 5 22 0" fill="none" stroke="var(--gold)" stroke-width="3" stroke-linecap="round"/></svg>
+    Colisée
+  </a>
+  <nav>
+    <a href="#start"><span lang="en">Get started</span><span lang="fr">Démarrer</span></a>
+    <a href="#app"><span lang="en">The app</span><span lang="fr">L'application</span></a>
+    <a href="#cli"><span lang="en">Commands</span><span lang="fr">Commandes</span></a>
+    <a href="#packs">Packs</a>
+    <a href="#api">API</a>
+    <a href="leaderboard"><span lang="en">Leaderboard</span><span lang="fr">Classement</span></a>
+  </nav>
+  <div class="tools">
+    <div class="seg" role="group" aria-label="Language">
+      <button data-set-lang="en">EN</button><button data-set-lang="fr">FR</button>
+    </div>
+    <button class="icon-btn" id="theme" aria-label="Theme">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 000 18z" fill="currentColor"/></svg>
+    </button>
+  </div>
+</div></header>
+
+<main id="top">
+<section class="hero">
+  <div>
+    <span class="eyebrow">Open source · 100 % local · v1.1</span>
+    <h1 lang="en">The arena for local models</h1>
+    <h1 lang="fr">L'arène des modèles locaux</h1>
+    <p class="lead" lang="en">Give a task to 2 to 6 local models and watch them race side by side on <em>your</em> machine. Real tests grade the answers, you can vote blind, and Colisée tells you which model to keep for what — with the numbers to back it.</p>
+    <p class="lead" lang="fr">Donne une épreuve à 2 à 6 modèles locaux et regarde-les courir côte à côte sur <em>ta</em> machine. De vrais tests notent les réponses, tu peux voter à l'aveugle, et Colisée te dit quel modèle garder pour quoi — chiffres à l'appui.</p>
+    <div class="ctas">
+      <a class="btn primary" href="#start"><span lang="en">Get started</span><span lang="fr">Démarrer</span></a>
+      <a class="btn" href="#app"><span lang="en">Tour the app</span><span lang="fr">Visiter l'application</span></a>
+      <a class="btn" href="leaderboard"><span lang="en">Community leaderboard</span><span lang="fr">Classement communautaire</span></a>
+    </div>
+    <pre class="install"><span class="p">$ </span>docker run -d --name colisee --network host -v colisee:/data colisee
+<span class="c"># → http://127.0.0.1:8098 — finds your Ollama on its own</span></pre>
+  </div>
+  <div>
+    <div class="shot"><video src="assets/demo-arena.webm" autoplay muted loop playsinline poster="assets/arena-reveal-en.png"></video></div>
+    <p class="caption" lang="en">A real fight on a Ryzen 7 6800H laptop (no GPU): the relay replayed side by side from the first token, then “Let Colisée pick”.</p>
+    <p class="caption" lang="fr">Un vrai combat sur un portable Ryzen 7 6800H (sans GPU) : le relais rejoué côte à côte depuis le premier token, puis « Laisser Colisée choisir ».</p>
+  </div>
+</section>
+
+<div class="layout">
+<aside class="side" id="side">
+  <p lang="en">Overview</p><p lang="fr">Présentation</p>
+  <a href="#why"><span lang="en">Why Colisée</span><span lang="fr">Pourquoi Colisée</span></a>
+  <a href="#features"><span lang="en">What it does</span><span lang="fr">Ce que ça fait</span></a>
+  <p lang="en">Guide</p><p lang="fr">Guide</p>
+  <a href="#start"><span lang="en">Get started</span><span lang="fr">Démarrer</span></a>
+  <a href="#app"><span lang="en">The app, page by page</span><span lang="fr">L'application, page par page</span></a>
+  <a href="#cli"><span lang="en">Terminal commands</span><span lang="fr">Commandes du terminal</span></a>
+  <a href="#settings"><span lang="en">Fight settings</span><span lang="fr">Réglages des combats</span></a>
+  <a href="#packs"><span lang="en">Test packs</span><span lang="fr">Packs d'épreuves</span></a>
+  <a href="#rankings"><span lang="en">Rankings &amp; verdicts</span><span lang="fr">Classements et verdicts</span></a>
+  <p lang="en">Reference</p><p lang="fr">Référence</p>
+  <a href="#config">Configuration</a>
+  <a href="#api">API HTTP</a>
+  <a href="#community"><span lang="en">Community &amp; privacy</span><span lang="fr">Communauté et vie privée</span></a>
+  <a href="#faq">FAQ</a>
+</aside>
+
+<article>
+
+<section id="why">
+  <h2 lang="en">Why Colisée</h2><h2 lang="fr">Pourquoi Colisée</h2>
+  <p lang="en">Public leaderboards are measured on big GPUs, at full precision, on tasks that are not yours. The question that matters is different: <strong>which model is worth it on my machine, for my use?</strong> Speed depends on your memory bandwidth, quality depends on your tasks, and the quantized 4-bit model you actually run is not the one that was benchmarked.</p>
+  <p lang="fr">Les classements publics sont mesurés sur de gros GPU, en pleine précision, sur des tâches qui ne sont pas les tiennes. La vraie question est autre : <strong>quel modèle vaut le coup sur ma machine, pour mon usage ?</strong> La vitesse dépend de ta bande passante mémoire, la qualité de tes tâches, et le modèle quantifié en 4 bits que tu fais tourner n'est pas celui qui a été mesuré.</p>
+  <p lang="en">Colisée answers it the honest way: the models run on your hardware, side by side, with the same settings, and the answers are graded by deterministic tests — or by you, blind. No model is ever asked to grade another.</p>
+  <p lang="fr">Colisée y répond honnêtement : les modèles tournent sur ton matériel, côte à côte, avec les mêmes réglages, et les réponses sont notées par des tests déterministes — ou par toi, à l'aveugle. Aucun modèle n'est jamais chargé d'en noter un autre.</p>
+</section>
+
+<section id="features">
+  <h2 lang="en">What it does</h2><h2 lang="fr">Ce que ça fait</h2>
+  <div class="grid">
+    <div class="card"><span class="k">Arena</span><h4 lang="en">Live race, then a fair replay</h4><h4 lang="fr">Course en direct, puis rejouée équitablement</h4><p lang="en">2 to 6 columns stream token by token with tok/s, memory and time gauges. A relay (one model after the other) is replayed side by side at real speed.</p><p lang="fr">2 à 6 colonnes écrivent token par token avec jauges tok/s, mémoire et chrono. Un relais (un modèle après l'autre) est rejoué côte à côte à vitesse réelle.</p></div>
+    <div class="card"><span class="k">Packs</span><h4 lang="en">Graded by real tests</h4><h4 lang="fr">Notés par de vrais tests</h4><p lang="en">Unit tests run in a network-less sandbox, JSON schema checks, text criteria. Nine packs included; write your own in YAML.</p><p lang="fr">Tests unitaires exécutés dans un bac à sable sans réseau, schémas JSON, critères textuels. Neuf packs inclus ; écris les tiens en YAML.</p></div>
+    <div class="card"><span class="k">Vote</span><h4 lang="en">Blind voting, two rankings</h4><h4 lang="fr">Vote à l'aveugle, deux classements</h4><p lang="en">Names and memory hidden, order shuffled. The Colisée ranking (grades, then speed) sits next to yours (votes), both ELO per category.</p><p lang="fr">Noms et mémoire masqués, ordre mélangé. Le classement Colisée (score, puis vitesse) côtoie le tien (votes), tous deux en ELO par catégorie.</p></div>
+    <div class="card"><span class="k">Advice</span><h4 lang="en">Which model, which GPU</h4><h4 lang="fr">Quel modèle, quel GPU</h4><p lang="en">Keep X for code and Y for tools, what fits in your memory, what to download, and what a GPU would change — calibrated on your own measurements.</p><p lang="fr">Garde X pour le code et Y pour les outils, ce qui tient en mémoire, quoi télécharger, ce qu'un GPU changerait — calibré sur tes propres mesures.</p></div>
+    <div class="card"><span class="k">Engines</span><h4 lang="en">Ollama and OpenAI-compatible</h4><h4 lang="fr">Ollama et compatibles OpenAI</h4><p lang="en">Ollama, LM Studio, llama.cpp server, vLLM. Models discovered on their own, downloaded and removed from the UI (Ollama).</p><p lang="fr">Ollama, LM Studio, llama.cpp server, vLLM. Modèles découverts tout seuls, téléchargés et supprimés depuis l'interface (Ollama).</p></div>
+    <div class="card"><span class="k">Share</span><h4 lang="en">A card, and an opt-in leaderboard</h4><h4 lang="fr">Une carte, et un classement facultatif</h4><p lang="en">Every fight and pack run becomes a 1200×675 image. Send anonymous results to the hardware leaderboard — only when you click, after a full preview.</p><p lang="fr">Chaque combat et chaque série devient une image 1200×675. Envoie des résultats anonymes au classement par matériel — seulement quand tu cliques, après un aperçu complet.</p></div>
+  </div>
+</section>
+
+<section id="start">
+  <h2 lang="en">Get started</h2><h2 lang="fr">Démarrer</h2>
+  <p lang="en">You need a local engine that already runs — <a href="https://ollama.com">Ollama</a> is the easiest — and at least two models (<code>ollama pull qwen3.5:4b</code>…). No engine yet? Try the demo mode below.</p>
+  <p lang="fr">Il te faut un moteur local qui tourne déjà — <a href="https://ollama.com">Ollama</a> est le plus simple — et au moins deux modèles (<code>ollama pull qwen3.5:4b</code>…). Pas encore de moteur ? Essaie le mode démo ci-dessous.</p>
+
+  <h3>Docker — Linux</h3>
+  <pre><span class="p">$ </span>docker build -t colisee .        <span class="c"># from the repository, until the image is published</span>
+<span class="p">$ </span>docker run -d --name colisee --network host -v colisee:/data colisee
+<span class="c"># open http://127.0.0.1:8098</span></pre>
+  <h3>Docker Desktop — macOS, Windows</h3>
+  <pre><span class="p">$ </span>docker run -d --name colisee -p 8098:8098 -v colisee:/data colisee</pre>
+  <p lang="en">Colisée finds the host's Ollama on its own (<code>127.0.0.1</code>, then <code>host.docker.internal</code>, then the Docker bridge gateway).</p>
+  <p lang="fr">Colisée trouve tout seul l'Ollama de l'hôte (<code>127.0.0.1</code>, puis <code>host.docker.internal</code>, puis la passerelle du pont Docker).</p>
+  <h3 lang="en">Without Docker (Python 3.12)</h3><h3 lang="fr">Sans Docker (Python 3.12)</h3>
+  <pre><span class="p">$ </span>python3 -m venv .venv &amp;&amp; .venv/bin/pip install ./engine
+<span class="p">$ </span>(cd web &amp;&amp; npm ci &amp;&amp; npm run build)
+<span class="p">$ </span>.venv/bin/colisee serve --web web/dist</pre>
+  <h3 lang="en">Demo mode — no engine needed</h3><h3 lang="fr">Mode démo — sans moteur</h3>
+  <pre><span class="p">$ </span>docker run --rm -p 8098:8098 -e COLISEE_DEMO=1 colisee
+<span class="c"># or: colisee serve --demo</span></pre>
+  <p lang="en">Real fights recorded on a laptop, to replay, vote and share — nothing is saved.</p>
+  <p lang="fr">De vrais combats enregistrés sur un portable, à rejouer, voter et partager — rien n'est conservé.</p>
+  <h3 lang="en">Your first fight in two minutes</h3><h3 lang="fr">Ton premier combat en deux minutes</h3>
+  <ol lang="en"><li>On <strong>Arena</strong>, pick 2 to 6 models, keep the sample task, click <strong>Start the fight</strong>.</li><li>Watch the race. When it ends, vote blind — or click <strong>Let Colisée pick</strong>.</li><li>Click <strong>Download card</strong>: a ready-to-share image with the podium and your machine.</li></ol>
+  <ol lang="fr"><li>Sur <strong>Arène</strong>, choisis 2 à 6 modèles, garde l'épreuve proposée, clique <strong>Lancer le combat</strong>.</li><li>Regarde la course. À la fin, vote à l'aveugle — ou clique <strong>Laisser Colisée choisir</strong>.</li><li>Clique <strong>Télécharger la carte</strong> : une image prête à partager, avec le podium et ta machine.</li></ol>
+</section>
+
+<section id="app">
+  <h2 lang="en">The app, page by page</h2><h2 lang="fr">L'application, page par page</h2>
+  <p lang="en">Everything below is also available from the terminal. The interface switches between English and French (top right) and between light, dark and a custom theme with your own accent colour.</p>
+  <p lang="fr">Tout ce qui suit existe aussi dans le terminal. L'interface passe de l'anglais au français (en haut à droite) et du thème clair au sombre, ou à un thème personnalisé avec ta couleur d'accent.</p>
+
+  <h3 lang="en">Arena — start a fight</h3><h3 lang="fr">Arène — lancer un combat</h3>
+  <figure><img src="assets/new-fight.png" alt="New fight form" loading="lazy"><figcaption lang="en">Pick the contenders (letters A–F), write the task, choose a category. <em>Advanced settings</em> sets temperature, seed, max tokens, context size, top-k, top-p, repeat penalty, reasoning and mode — identical for every model, and remembered.</figcaption><figcaption lang="fr">Choisis les combattants (lettres A–F), écris l'épreuve, choisis une catégorie. Les <em>Réglages avancés</em> fixent température, seed, tokens max, taille du contexte, top-k, top-p, pénalité de répétition, réflexion et mode — identiques pour tous, et mémorisés.</figcaption></figure>
+
+  <h3 lang="en">The race, blind</h3><h3 lang="fr">La course, à l'aveugle</h3>
+  <figure><img src="assets/arena-blind.png" alt="Blind race" loading="lazy"><figcaption lang="en">Until you vote, contenders are numbered in a shuffled order and their memory is hidden (12.9 GB would give a 20B model away). Gauges: tok/s, model memory, time. Keys: <kbd>Space</kbd> pause, <kbd>R</kbd> replay, <kbd>F</kbd> full screen. <em>Start at 1st token</em> removes loading time from the race.</figcaption><figcaption lang="fr">Tant que tu n'as pas voté, les combattants sont numérotés dans un ordre mélangé et leur mémoire est masquée (12,9 Go trahirait un modèle de 20 milliards). Jauges : tok/s, mémoire du modèle, chrono. Touches : <kbd>Espace</kbd> pause, <kbd>R</kbd> rejouer, <kbd>F</kbd> plein écran. <em>Départ au 1er token</em> retire le chargement de la course.</figcaption></figure>
+
+  <h3 lang="en">The reveal</h3><h3 lang="fr">La révélation</h3>
+  <figure><img src="assets/arena-reveal.png" alt="Reveal after the vote" loading="lazy"><figcaption lang="en">After your vote (or <em>Let Colisée pick</em>), names appear with the ELO points won or lost, the crown goes to the winner, and Colisée's own pick is shown next to yours.</figcaption><figcaption lang="fr">Après ton vote (ou <em>Laisser Colisée choisir</em>), les noms apparaissent avec les points ELO gagnés ou perdus, la couronne va au vainqueur, et le choix de Colisée s'affiche à côté du tien.</figcaption></figure>
+
+  <div class="two">
+    <figure><img src="assets/card.png" alt="Share card" loading="lazy"><figcaption lang="en">The share card: podium, figures, machine, link. Download it or copy it to the clipboard.</figcaption><figcaption lang="fr">La carte à partager : podium, chiffres, machine, lien. À télécharger ou copier dans le presse-papier.</figcaption></figure>
+    <figure><img src="assets/mobile.png" alt="Mobile" loading="lazy"><figcaption lang="en">Works on a phone.</figcaption><figcaption lang="fr">Marche sur téléphone.</figcaption></figure>
+  </div>
+
+  <h3 lang="en">Pack runs</h3><h3 lang="fr">Séries de packs</h3>
+  <figure><img src="assets/pack-run.png" alt="Pack run" loading="lazy"><figcaption lang="en">One fight per task, run unattended. Score per model, perfect tasks, wins, speed; each cell shows the grader's details on hover.</figcaption><figcaption lang="fr">Un combat par épreuve, sans intervention. Score par modèle, épreuves parfaites, victoires, vitesse ; chaque case montre le détail du juge au survol.</figcaption></figure>
+
+  <h3 lang="en">Rankings</h3><h3 lang="fr">Classements</h3>
+  <figure><img src="assets/rankings.png" alt="Rankings" loading="lazy"><figcaption lang="en">Colisée's ranking and yours, by category, with average finish time, tok/s, and the rank “expected” from size — the arrows show where use contradicts “bigger is better”.</figcaption><figcaption lang="fr">Le classement Colisée et le tien, par catégorie, avec l'arrivée moyenne, le tok/s et le rang « attendu » d'après la taille — les flèches montrent où l'usage contredit « plus gros = meilleur ».</figcaption></figure>
+
+  <h3 lang="en">Advice</h3><h3 lang="fr">Conseil</h3>
+  <figure><img src="assets/advice.png" alt="Advice" loading="lazy"><figcaption lang="en">Which model to keep per use case (with a faster alternative), your models' measured memory and speed, models worth downloading, and what each reference GPU would change.</figcaption><figcaption lang="fr">Quel modèle garder par usage (avec une alternative plus rapide), mémoire et débit mesurés de tes modèles, modèles à télécharger, et ce que changerait chaque GPU de référence.</figcaption></figure>
+
+  <h3 lang="en">Models</h3><h3 lang="fr">Modèles</h3>
+  <figure><img src="assets/models.png" alt="Models" loading="lazy"><figcaption lang="en">Engines found and their models. Download any Ollama tag with live progress; delete a model after typing its name.</figcaption><figcaption lang="fr">Les moteurs trouvés et leurs modèles. Télécharge n'importe quelle étiquette Ollama avec la progression en direct ; supprime un modèle après avoir retapé son nom.</figcaption></figure>
+  <figure><img src="assets/arena-dark.png" alt="Dark theme" loading="lazy"><figcaption lang="en">Dark theme.</figcaption><figcaption lang="fr">Thème sombre.</figcaption></figure>
+</section>
+
+<section id="cli">
+  <h2 lang="en">Terminal commands</h2><h2 lang="fr">Commandes du terminal</h2>
+  <p lang="en">Everything the app does, from a terminal. Output is in English; set <code>COLISEE_LANG=fr</code> for French. Every command has <code>-h</code>.</p>
+  <p lang="fr">Tout ce que fait l'application, depuis un terminal. Les sorties sont en anglais ; <code>COLISEE_LANG=fr</code> les passe en français. Chaque commande a son <code>-h</code>.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Command</th><th lang="en">What it does</th><th lang="fr">Rôle</th></tr></thead>
+    <tbody>
+      <tr><td><code>colisee serve [--demo]</code></td><td lang="en">API + web UI (default 127.0.0.1:8098)</td><td lang="fr">API + interface (par défaut 127.0.0.1:8098)</td></tr>
+      <tr><td><code>colisee models</code></td><td lang="en">engines and installed models</td><td lang="fr">moteurs et modèles installés</td></tr>
+      <tr><td><code>colisee run -m M "prompt"</code></td><td lang="en">one model, streamed, with metrics</td><td lang="fr">un modèle, en streaming, avec mesures</td></tr>
+      <tr><td><code>colisee machine [--save]</code></td><td lang="en">hardware profile</td><td lang="fr">profil matériel</td></tr>
+      <tr><td><code>colisee fight -m A -m B "prompt"</code></td><td lang="en">2 to 6 models on the same task</td><td lang="fr">2 à 6 modèles sur la même épreuve</td></tr>
+      <tr><td><code>colisee fights</code> · <code>show ID</code></td><td lang="en">latest fights · details</td><td lang="fr">derniers combats · détail</td></tr>
+      <tr><td><code>colisee resume ID</code> · <code>compare A B</code></td><td lang="en">resume a fight · check identical answers</td><td lang="fr">reprendre · vérifier des réponses identiques</td></tr>
+      <tr><td><code>colisee vote ID A|tie|bad</code></td><td lang="en">blind vote</td><td lang="fr">vote à l'aveugle</td></tr>
+      <tr><td><code>colisee elo [--source auto|votes] [--cat C]</code> · <code>duels</code></td><td lang="en">rankings · vote history</td><td lang="fr">classements · historique</td></tr>
+      <tr><td><code>colisee packs</code> · <code>pack run ID -m …</code> · <code>pack check FILE</code></td><td lang="en">list · run · validate packs</td><td lang="fr">lister · lancer · valider des packs</td></tr>
+      <tr><td><code>colisee advice [--gpu]</code></td><td lang="en">verdict, memory fit, suggestions, GPU simulation</td><td lang="fr">verdict, mémoire, suggestions, simulation GPU</td></tr>
+      <tr><td><code>colisee export FILE</code> · <code>import FILE</code></td><td lang="en">compare two machines</td><td lang="fr">comparer deux machines</td></tr>
+      <tr><td><code>colisee share [--send]</code></td><td lang="en">preview, then send anonymous results</td><td lang="fr">aperçu, puis envoi anonyme</td></tr>
+      <tr><td><code>colisee community</code></td><td lang="en">run your own collector and leaderboard</td><td lang="fr">ton propre collecteur et classement</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted" lang="en">French aliases still work: <code>conseil</code>, <code>partager</code>, <code>communaute</code>, <code>--mode relais</code>…</p>
+  <p class="muted" lang="fr">Les alias français restent valides : <code>conseil</code>, <code>partager</code>, <code>communaute</code>, <code>--mode relais</code>…</p>
+
+  <h3 lang="en">Examples</h3><h3 lang="fr">Exemples</h3>
+  <pre><span class="c"># What is installed, and where</span>
+<span class="p">$ </span>colisee models
+[ollama] ollama http://127.0.0.1:11434 — online
+  ollama/granite4:7b-a1b-h                 6.9B Q4_K_M
+  ollama/qwen3.5:4b                        4.2B Q4_K_M
+
+<span class="c"># One model, with speed and memory</span>
+<span class="p">$ </span>colisee run -m ollama/qwen3.5:4b --no-think "Explain a linked list in one sentence."
+— ollama/qwen3.5:4b · 1st token 0.20 s · 13.1 tok/s (60 tokens, server) · load 0.00 s
+— 100 % CPU · model 2.87 GB, VRAM 0.00 GB · engine memory 3.43 GB · CPU avg 29 %
+
+<span class="c"># A fight with custom settings</span>
+<span class="p">$ </span>colisee fight -m ollama/ministral-3:3b -m ollama/qwen3.5:4b -m ollama/granite4:7b-a1b-h \
+    --cat code --no-think --temperature 0.2 --top-p 0.9 --max-tokens 400 \
+    "Write a Python function is_palindrome(s) that ignores case and spaces. Code only."
+mode relais : CPU only: in parallel the models fight over the cores
+A done: 32 tokens, 18.0 tok/s
+…
+
+<span class="c"># Vote, then rankings</span>
+<span class="p">$ </span>colisee vote 382d62a64083 B --cat code
+<span class="p">$ </span>colisee elo --source votes --cat code
+
+<span class="c"># A whole pack, unattended</span>
+<span class="p">$ </span>colisee pack run python-code -m ollama/ministral-3:3b -m ollama/qwen3.5:4b -m ollama/granite4:7b-a1b-h
+ # model                          score   perfect  finish  tok/s
+ 1 ollama/qwen3.5:4b               100%    6/6     6.8 s   13.5
+ 2 ollama/granite4:7b-a1b-h         96%    5/6     2.0 s   35.8
+ 3 ollama/ministral-3:3b            89%    5/6     3.8 s   19.1
+
+<span class="c"># What to keep, and what a GPU would change</span>
+<span class="p">$ </span>colisee advice --gpu
+Verdict per use case
+  code               → qwen3.5:4b  (100% on graded tasks (6 tasks))
+                       faster: granite4:7b-a1b-h, 96%, ×2.6
+
+<span class="c"># Compare two machines</span>
+<span class="p">$ </span>colisee export laptop.json        <span class="c"># on the other machine</span>
+<span class="p">$ </span>colisee import laptop.json        <span class="c"># here: the Advice page compares them</span></pre>
+</section>
+
+<section id="settings">
+  <h2 lang="en">Fight settings</h2><h2 lang="fr">Réglages des combats</h2>
+  <p lang="en">The same settings apply to every model of a fight — that is what makes it fair. Defaults make fights reproducible: the same fight replays with identical answers.</p>
+  <p lang="fr">Les mêmes réglages s'appliquent à tous les modèles d'un combat — c'est ce qui le rend équitable. Les valeurs par défaut rendent les combats reproductibles : le même combat redonne les mêmes réponses.</p>
+  <div class="tw"><table>
+    <thead><tr><th>UI</th><th>CLI</th><th>API</th><th lang="en">Default</th><th lang="fr">Défaut</th></tr></thead>
+    <tbody>
+      <tr><td lang="en">Temperature</td><td lang="fr">Température</td><td><code>--temperature</code></td><td><code>temperature</code></td><td>0</td></tr>
+      <tr><td>Seed</td><td><code>--seed</code></td><td><code>seed</code></td><td>42</td></tr>
+      <tr><td lang="en">Max tokens</td><td lang="fr">Tokens max</td><td><code>--max-tokens</code></td><td><code>max_tokens</code></td><td>512 (UI 400)</td></tr>
+      <tr><td>Top-k · Top-p</td><td><code>--top-k</code> · <code>--top-p</code></td><td><code>top_k</code> · <code>top_p</code></td><td lang="en">engine</td><td lang="fr">moteur</td></tr>
+      <tr><td lang="en">Repeat penalty</td><td lang="fr">Pénalité de répétition</td><td><code>--repeat-penalty</code></td><td><code>repeat_penalty</code></td><td lang="en">engine</td><td lang="fr">moteur</td></tr>
+      <tr><td lang="en">Context size</td><td lang="fr">Taille du contexte</td><td><code>--num-ctx</code></td><td><code>num_ctx</code></td><td lang="en">engine (Ollama only)</td><td lang="fr">moteur (Ollama)</td></tr>
+      <tr><td lang="en">Disable reasoning</td><td lang="fr">Désactiver la réflexion</td><td><code>--no-think</code></td><td><code>think: false</code></td><td lang="en">on in the UI</td><td lang="fr">actif dans l'UI</td></tr>
+      <tr><td>Mode</td><td><code>--mode auto|relay|parallel</code></td><td><code>mode</code></td><td>auto</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note" lang="en"><strong>Relay or parallel?</strong> On a CPU-only machine, several models in parallel fight over the cores and speed collapses (15–35 → 0.4–1.6 tok/s measured), so <em>auto</em> runs them one after the other and the arena replays them side by side. With a dedicated GPU and enough memory, <em>auto</em> runs them in parallel. Ollama's <code>OLLAMA_MAX_LOADED_MODELS</code> caps how many can be loaded at once.</div>
+  <div class="note" lang="fr"><strong>Relais ou parallèle ?</strong> Sans GPU dédié, plusieurs modèles en parallèle se disputent les cœurs et le débit s'effondre (15–35 → 0,4–1,6 tok/s mesurés) : <em>auto</em> les fait passer un par un et l'arène les rejoue côte à côte. Avec un GPU dédié et assez de mémoire, <em>auto</em> les lance en parallèle. Le <code>OLLAMA_MAX_LOADED_MODELS</code> d'Ollama limite le nombre de modèles chargés à la fois.</div>
+</section>
+
+<section id="packs">
+  <h2 lang="en">Test packs</h2><h2 lang="fr">Packs d'épreuves</h2>
+  <p lang="en">A pack is a YAML file of tasks with an automatic grader. Included: <code>python-code</code>, <code>json-extraction</code>, <code>summary</code>, <code>tool-calling</code> (English) and <code>code-python</code>, <code>extraction-json</code>, <code>resume</code>, <code>outils</code>, <code>francais</code> (French). Put your own in <code>~/.local/share/colisee/packs/</code> (or <code>/data/packs</code> in Docker).</p>
+  <p lang="fr">Un pack est un fichier YAML d'épreuves avec un juge automatique. Inclus : <code>python-code</code>, <code>json-extraction</code>, <code>summary</code>, <code>tool-calling</code> (anglais) et <code>code-python</code>, <code>extraction-json</code>, <code>resume</code>, <code>outils</code>, <code>francais</code> (français). Mets les tiens dans <code>~/.local/share/colisee/packs/</code> (ou <code>/data/packs</code> avec Docker).</p>
+  <pre>pack: my-pack
+title: My pack
+description: What it measures.
+lang: en
+category: code            <span class="c"># general | code | summary | french | tools</span>
+system: Answer with code only.
+options: {max_tokens: 400, think: false}
+tasks:
+  - id: double
+    prompt: Write a function double(x).
+    grader:
+      type: tests          <span class="c"># run in a network-less sandbox</span>
+      tests: |
+        assert double(2) == 4
+        assert double(0) == 0
+    reference: |           <span class="c"># optional: must score 100 % (checked by `pack check`)</span>
+      ```python
+      def double(x): return 2 * x
+      ```
+  - id: invoice
+    prompt: Extract {"total", "currency"} from "Total due: 1250 USD".
+    grader:
+      type: json
+      schema: {type: object, required: [total, currency]}
+      expected: {total: 1250, currency: USD}
+  - id: one-sentence
+    prompt: Summarise … in one sentence of at most 20 words.
+    grader:
+      type: criteria
+      criteria:
+        - max_words: 20
+        - contains: [bakery]
+        - regex: "December 6|Saturday"
+        - language: en</pre>
+  <div class="tw"><table>
+    <thead><tr><th lang="en">Grader</th><th lang="fr">Juge</th><th lang="en">Checks</th><th lang="fr">Vérifie</th><th>Score</th></tr></thead>
+    <tbody>
+      <tr><td><code>tests</code></td><td lang="en">the code in the answer passes one <code>assert</code> per line, in a Docker sandbox (no network, 256 MB, 1 CPU, 10 s)</td><td lang="fr">le code de la réponse passe un <code>assert</code> par ligne, dans un bac à sable Docker (sans réseau, 256 Mo, 1 CPU, 10 s)</td><td lang="en">passed / tests</td><td lang="fr">réussis / tests</td></tr>
+      <tr><td><code>json</code></td><td lang="en">valid JSON, JSON Schema, expected values by dotted path</td><td lang="fr">JSON valide, JSON Schema, valeurs attendues par chemin pointé</td><td lang="en">checks passed / checks</td><td lang="fr">vérifs réussies / vérifs</td></tr>
+      <tr><td><code>criteria</code></td><td><code>exact</code>, <code>contains</code>, <code>not_contains</code>, <code>regex</code>, <code>min_words</code>/<code>max_words</code>, <code>language</code></td><td lang="en">criteria met / criteria</td><td lang="fr">critères tenus / critères</td></tr>
+    </tbody>
+  </table></div>
+  <pre><span class="p">$ </span>colisee pack check my-pack.yaml
+  double           reference 100%
+✓ my-pack: 3 tasks</pre>
+</section>
+
+<section id="rankings">
+  <h2 lang="en">Rankings &amp; verdicts</h2><h2 lang="fr">Classements et verdicts</h2>
+  <ul lang="en">
+    <li><strong>Colisée's pick</strong> for a fight: on a graded task, the best score wins, speed breaks ties; on a free task, the first to finish wins (time from first to last token, loading excluded — it depends on what was already in memory).</li>
+    <li><strong>Colisée ranking</strong>: ELO (start 1000, K = 32) from those picks. <strong>Your ranking</strong>: ELO from your blind votes. Both per category.</li>
+    <li>Votes: a winner beats every other contender; <em>tie</em> and <em>all bad</em> count as draws. <em>Let Colisée pick</em> reveals without counting a vote.</li>
+    <li>Averages exclude fights run in parallel, where models share the machine.</li>
+  </ul>
+  <ul lang="fr">
+    <li><strong>Le choix de Colisée</strong> pour un combat : sur une épreuve jugée, le meilleur score gagne, la vitesse départage ; sur une épreuve libre, le premier arrivé gagne (du premier au dernier token, chargement exclu — il dépend de ce qui était déjà en mémoire).</li>
+    <li><strong>Classement Colisée</strong> : ELO (départ 1000, K = 32) tiré de ces choix. <strong>Ton classement</strong> : ELO tiré de tes votes à l'aveugle. Tous deux par catégorie.</li>
+    <li>Votes : le gagnant bat chacun des autres ; <em>égalité</em> et <em>tous mauvais</em> comptent comme des nuls. <em>Laisser Colisée choisir</em> révèle sans compter de vote.</li>
+    <li>Les moyennes excluent les combats en parallèle, où les modèles se partagent la machine.</li>
+  </ul>
+</section>
+
+<section id="config">
+  <h2>Configuration</h2>
+  <div class="tw"><table>
+    <thead><tr><th lang="en">Variable</th><th lang="fr">Variable</th><th lang="en">Role</th><th lang="fr">Rôle</th></tr></thead>
+    <tbody>
+      <tr><td><code>COLISEE_HOST</code>, <code>COLISEE_PORT</code></td><td lang="en">listen address (default 127.0.0.1:8098; 0.0.0.0 in the image)</td><td lang="fr">adresse d'écoute (127.0.0.1:8098 ; 0.0.0.0 dans l'image)</td></tr>
+      <tr><td><code>COLISEE_DATA_DIR</code>, <code>COLISEE_DB</code></td><td lang="en">data folder, SQLite database</td><td lang="fr">dossier de données, base SQLite</td></tr>
+      <tr><td><code>OLLAMA_HOST</code></td><td lang="en">Ollama elsewhere, e.g. <code>192.168.1.10:11434</code></td><td lang="fr">Ollama ailleurs, ex. <code>192.168.1.10:11434</code></td></tr>
+      <tr><td><code>COLISEE_BACKENDS</code></td><td lang="en">several engines: <code>ollama=ollama:http://h:11434,lms=openai:http://h:1234/v1</code></td><td lang="fr">plusieurs moteurs : <code>ollama=ollama:http://h:11434,lms=openai:http://h:1234/v1</code></td></tr>
+      <tr><td><code>COLISEE_&lt;NAME&gt;_KEY</code></td><td lang="en">API key for an OpenAI-compatible engine</td><td lang="fr">clé d'API d'un moteur compatible OpenAI</td></tr>
+      <tr><td><code>COLISEE_SANDBOX</code></td><td lang="en"><code>docker</code> (container), <code>local</code> (limited subprocess) or <code>auto</code></td><td lang="fr"><code>docker</code> (conteneur), <code>local</code> (sous-processus limité) ou <code>auto</code></td></tr>
+      <tr><td><code>COLISEE_PACKS_DIR</code></td><td lang="en">extra pack folders</td><td lang="fr">dossiers de packs en plus</td></tr>
+      <tr><td><code>COLISEE_LANG</code></td><td lang="en"><code>fr</code> for French CLI output</td><td lang="fr"><code>fr</code> pour une CLI en français</td></tr>
+      <tr><td><code>COLISEE_LINK</code></td><td lang="en">project link printed on share cards</td><td lang="fr">lien du projet sur les cartes</td></tr>
+      <tr><td><code>COLISEE_COMMUNITY_URL</code></td><td lang="en">community collector (default: the public one)</td><td lang="fr">collecteur communautaire (défaut : le public)</td></tr>
+      <tr><td><code>COLISEE_DEMO=1</code></td><td lang="en">demo mode</td><td lang="fr">mode démo</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note" lang="en"><strong>Security.</strong> Colisée has no authentication: keep it on localhost or behind a VPN (Tailscale…). Code written by models runs in a network-less container when Docker is available; inside the Docker image it runs in a limited subprocess (CPU, memory, 10 s), which is less isolated.</div>
+  <div class="note" lang="fr"><strong>Sécurité.</strong> Colisée n'a pas d'authentification : garde-le en local ou derrière un VPN (Tailscale…). Le code écrit par les modèles s'exécute dans un conteneur sans réseau quand Docker est disponible ; dans l'image Docker, c'est un sous-processus limité (CPU, mémoire, 10 s), moins isolé.</div>
+</section>
+
+<section id="api">
+  <h2>API HTTP</h2>
+  <p lang="en">JSON under <code>/v1</code>, live data as Server-Sent Events. Send <code>X-Colisee-Lang: fr</code> for French messages. Full schema: <code>/openapi.json</code>, interactive: <code>/api-docs</code> on your instance.</p>
+  <p lang="fr">Du JSON sous <code>/v1</code>, le direct en Server-Sent Events. <code>X-Colisee-Lang: fr</code> pour des messages en français. Schéma complet : <code>/openapi.json</code>, version interactive : <code>/api-docs</code>.</p>
+  <div class="tw"><table>
+    <thead><tr><th lang="en">Method</th><th lang="fr">Méthode</th><th lang="en">Path</th><th lang="fr">Chemin</th><th lang="en">Role</th><th lang="fr">Rôle</th></tr></thead>
+    <tbody>
+      <tr><td>GET</td><td><code>/v1/version</code> · <code>/v1/machine</code></td><td lang="en">version, demo flag · hardware profile</td><td lang="fr">version, mode démo · profil matériel</td></tr>
+      <tr><td>GET</td><td><code>/v1/models</code> · <code>/v1/models/library</code></td><td lang="en">engines and models · catalogue</td><td lang="fr">moteurs et modèles · catalogue</td></tr>
+      <tr><td>POST</td><td><code>/v1/models/pull</code> · <code>/v1/models/delete</code></td><td lang="en">download (SSE progress) · delete (<code>confirm: true</code>)</td><td lang="fr">télécharger (progression SSE) · supprimer (<code>confirm: true</code>)</td></tr>
+      <tr><td>POST</td><td><code>/v1/run</code></td><td lang="en">one model, SSE <code>token</code> / <code>done</code></td><td lang="fr">un modèle, SSE <code>token</code> / <code>done</code></td></tr>
+      <tr><td>POST</td><td><code>/v1/fights</code></td><td><code>{models, prompt, system?, category?, mode?, temperature?, seed?, max_tokens?, top_k?, top_p?, repeat_penalty?, num_ctx?, think?}</code></td></tr>
+      <tr><td>GET</td><td><code>/v1/fights</code> · <code>/v1/fights/{id}?timeline=true</code></td><td lang="en">list · details</td><td lang="fr">liste · détail</td></tr>
+      <tr><td>GET</td><td><code>/v1/fights/{id}/events</code></td><td lang="en">live SSE: <code>snapshot</code>, <code>entry.start</code>, <code>token</code>, <code>entry.done</code>, <code>fight.status</code></td><td lang="fr">direct SSE : <code>snapshot</code>, <code>entry.start</code>, <code>token</code>, <code>entry.done</code>, <code>fight.status</code></td></tr>
+      <tr><td>POST</td><td><code>/v1/fights/{id}/cancel|resume</code></td><td lang="en">cancel · resume</td><td lang="fr">annuler · reprendre</td></tr>
+      <tr><td>POST · DELETE</td><td><code>/v1/fights/{id}/vote</code></td><td><code>{outcome: gagnant|tie|bad|delegue, slot?, category?}</code></td></tr>
+      <tr><td>GET</td><td><code>/v1/elo?source=auto|votes&amp;category=…</code> · <code>/v1/duels</code></td><td lang="en">rankings · history</td><td lang="fr">classements · historique</td></tr>
+      <tr><td>GET · POST</td><td><code>/v1/packs</code> · <code>/v1/packs/{id}/run</code></td><td lang="en">packs · run <code>{models, mode?}</code></td><td lang="fr">packs · lancer <code>{models, mode?}</code></td></tr>
+      <tr><td>GET</td><td><code>/v1/pack-runs/{id}</code></td><td lang="en">run status and scores</td><td lang="fr">état et scores d'une série</td></tr>
+      <tr><td>GET</td><td><code>/v1/conseil</code> · <code>/v1/conseil/gpu</code></td><td lang="en">advice · GPU simulation</td><td lang="fr">conseil · simulation GPU</td></tr>
+      <tr><td>GET · POST</td><td><code>/v1/export</code> · <code>/v1/import</code> · <code>/v1/machines</code></td><td lang="en">move results between machines, compare</td><td lang="fr">déplacer des résultats, comparer</td></tr>
+      <tr><td>GET · POST</td><td><code>/v1/communaute/apercu</code> · <code>/v1/communaute/envoyer</code></td><td lang="en">preview · send (<code>consent: true</code>)</td><td lang="fr">aperçu · envoi (<code>consent: true</code>)</td></tr>
+    </tbody>
+  </table></div>
+  <pre><span class="c"># Start a fight and follow it live</span>
+<span class="p">$ </span>curl -s localhost:8098/v1/fights -H 'content-type: application/json' \
+    -d '{"models":["ollama/qwen3.5:4b","ollama/granite4:7b-a1b-h"],"prompt":"Say hi","think":false}'
+{"id":"a1b2c3d4e5f6","status":"en_attente"}
+<span class="p">$ </span>curl -N localhost:8098/v1/fights/a1b2c3d4e5f6/events</pre>
+</section>
+
+<section id="community">
+  <h2 lang="en">Community &amp; privacy</h2><h2 lang="fr">Communauté et vie privée</h2>
+  <p lang="en">The <a href="leaderboard">community leaderboard</a> shows real speed per model, by GPU and by amount of RAM. It only grows when someone clicks <strong>Send</strong> on the Advice page (or runs <code>colisee share --send</code>), after seeing exactly what leaves.</p>
+  <p lang="fr">Le <a href="leaderboard">classement communautaire</a> montre le débit réel de chaque modèle, par GPU et par quantité de RAM. Il ne grandit que lorsque quelqu'un clique <strong>Envoyer</strong> sur la page Conseil (ou lance <code>colisee share --send</code>), après avoir vu exactement ce qui part.</p>
+  <div class="grid">
+    <div class="card"><h4 lang="en">What is sent</h4><h4 lang="fr">Ce qui part</h4><p lang="en">A random install id, CPU model, cores, rounded RAM, GPU and VRAM, OS family; per model: name, quantization, size, median speed, number of runs; pack scores.</p><p lang="fr">Un identifiant d'installation aléatoire, le modèle de CPU, les cœurs, la RAM arrondie, le GPU et la VRAM, la famille d'OS ; par modèle : nom, quantization, taille, débit médian, nombre de passages ; scores aux packs.</p></div>
+    <div class="card"><h4 lang="en">What never is</h4><h4 lang="fr">Ce qui ne part jamais</h4><p lang="en">Prompts, answers, votes, host names, paths. The collector does not store IP addresses. Without a click, Colisée makes no outbound request at all.</p><p lang="fr">Prompts, réponses, votes, noms de machine, chemins. Le collecteur ne stocke pas les adresses IP. Sans clic, Colisée ne fait aucune requête sortante.</p></div>
+  </div>
+</section>
+
+<section id="faq">
+  <h2>FAQ</h2>
+  <details><summary lang="en">Does a model judge the others?</summary><summary lang="fr">Un modèle juge-t-il les autres ?</summary><p lang="en">No. Grades come from deterministic checks (tests, schemas, criteria) or from your blind vote. Free tasks are ranked by speed only.</p><p lang="fr">Non. Les notes viennent de vérifications déterministes (tests, schémas, critères) ou de ton vote à l'aveugle. Les épreuves libres sont classées à la vitesse seulement.</p></details>
+  <details><summary lang="en">Do I need a GPU?</summary><summary lang="fr">Faut-il un GPU ?</summary><p lang="en">No. Colisée was built on a laptop without one. The Advice page even estimates what a GPU would change for your models.</p><p lang="fr">Non. Colisée a été construit sur un portable sans GPU. La page Conseil estime même ce qu'un GPU changerait pour tes modèles.</p></details>
+  <details><summary lang="en">Why is the same model faster in another fight?</summary><summary lang="fr">Pourquoi le même modèle est plus rapide dans un autre combat ?</summary><p lang="en">Loading time depends on what was already in memory, so the race excludes it by default; and parallel runs share the machine. Use relay mode for clean measurements.</p><p lang="fr">Le chargement dépend de ce qui était déjà en mémoire, donc la course l'exclut ; et en parallèle, les modèles se partagent la machine. Le mode relais donne des mesures propres.</p></details>
+  <details><summary lang="en">Are results reproducible?</summary><summary lang="fr">Les résultats sont-ils reproductibles ?</summary><p lang="en">With temperature 0 and a fixed seed (the defaults), yes: <code>colisee compare</code> checks that two fights gave identical answers.</p><p lang="fr">Avec température 0 et une seed fixe (les valeurs par défaut), oui : <code>colisee compare</code> vérifie que deux combats ont donné des réponses identiques.</p></details>
+</section>
+
+</article>
+</div>
+</main>
+
+<footer class="site"><div class="in">
+  <span>Colisée v1.1 · Apache-2.0</span>
+  <a href="leaderboard"><span lang="en">Community leaderboard</span><span lang="fr">Classement communautaire</span></a>
+  <a href="#start"><span lang="en">Get started</span><span lang="fr">Démarrer</span></a>
+  <span lang="en">Built and measured on a Ryzen 7 6800H, 32 GB, no GPU.</span><span lang="fr">Construit et mesuré sur un Ryzen 7 6800H, 32 Go, sans GPU.</span>
+</div></footer>
+
+<script src="site.js"></script>
+</body>
+</html>

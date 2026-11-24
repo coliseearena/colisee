@@ -13,6 +13,5 @@ build/
 dist/
 node_modules/
 secrets.env
-site/
 web/dist/
 *.tsbuildinfo
