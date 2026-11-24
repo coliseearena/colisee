@@ -66,6 +66,12 @@ class RunRequest(Sampling):
     system: str | None = None
 
 
+def site_dir() -> Path | None:
+    """Documentation site: COLISEE_SITE_DIR, else `site/` next to the engine in the repository."""
+    p = Path(os.environ.get("COLISEE_SITE_DIR") or Path(__file__).resolve().parents[3] / "site")
+    return p if (p / "index.html").is_file() else None
+
+
 def sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
@@ -216,7 +222,13 @@ def create_app(
         await app.state.arena.stop()
         await app.state.registry.aclose()
 
-    app = FastAPI(title="Colisée", version=__version__, lifespan=lifespan)
+    app = FastAPI(
+        title="Colisée",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url="/api-docs",
+        redoc_url=None,
+    )
 
     @app.middleware("http")
     async def language(request: Request, call_next):
@@ -700,6 +712,9 @@ def create_app(
         except (ValueError, KeyError) as e:
             raise HTTPException(400, T(f"invalid export: {e}", f"export invalide : {e}")) from None
 
+    site = site_dir()
+    if site:  # documentation (même page que le site public)
+        app.mount("/docs", StaticFiles(directory=site, html=True), name="docs")
     if static_dir and static_dir.is_dir():
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="web")
 

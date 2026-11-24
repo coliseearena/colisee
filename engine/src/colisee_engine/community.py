@@ -249,7 +249,7 @@ td{{background:var(--carte);padding:10px 12px}}td:first-child{{border-radius:6px
 section{{display:flex;flex-direction:column;gap:6px}}.vide{{background:var(--carte);border:1px dashed var(--ligne);border-radius:8px;padding:20px}}
 footer{{color:var(--sourd);font-size:14px;border-top:1px solid var(--ligne);padding-top:16px}}
 </style></head><body><main>
-<header><h1>Colisée<small>Classement communautaire des modèles locaux</small></h1>
+<header><p><a href="/" style="color:var(--brique)">← Colisée</a></p><h1>Colisée<small>Classement communautaire des modèles locaux</small></h1>
 <p class="sourd">Débit réel mesuré sur les machines de la communauté, par carte graphique et par quantité de RAM.
 {envois} envoi(s). Mesures en relais (un modèle à la fois), température 0.</p></header>
 {corps}
@@ -339,8 +339,21 @@ def create_community_app(db_path: str | Path) -> FastAPI:
     def board() -> dict:
         return leaderboard(store.all())
 
-    @app.get("/", response_class=HTMLResponse)
+    @app.get("/leaderboard", response_class=HTMLResponse)
     def page() -> str:
         return render_page(leaderboard(store.all()))
+
+    from colisee_engine.app import site_dir
+
+    site = site_dir()
+    if site:  # page d'accueil du domaine : la documentation
+        from fastapi.staticfiles import StaticFiles
+
+        app.mount("/", StaticFiles(directory=site, html=True), name="site")
+    else:
+
+        @app.get("/", response_class=HTMLResponse)
+        def home() -> str:
+            return render_page(leaderboard(store.all()))
 
     return app

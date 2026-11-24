@@ -142,7 +142,7 @@ def test_collector_accepts_replaces_and_aggregates(tmp_path):
     cpu = next(x for x in b["classes"] if x["classe"].startswith("CPU"))
     assert cpu["machines"] == 2 and cpu["modeles"][0]["tok_s"] == 16.0  # médiane de 12 et 20
     assert any(x["classe"] == "NVIDIA RTX 3090 · 24 Go VRAM" for x in b["classes"])
-    page = c.get("/").text
+    page = c.get("/leaderboard").text
     assert "Classement communautaire" in page and "RTX 3090" in page and "qwen3.5:4b" in page
 
 

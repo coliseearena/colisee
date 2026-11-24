@@ -1,8 +1,26 @@
 # Changelog
 
+## 1.1.0 — 2026-11-24
+
+- **English first**, French on demand: web UI toggle (EN/FR), `COLISEE_LANG=fr` for the CLI,
+  `X-Colisee-Lang` / `Accept-Language` for the API. English command names (`advice`, `share`,
+  `community`, `--mode relay`…) with the French ones kept as aliases.
+- **New look**: light (default), dark and custom themes with your accent colour; self-hosted Inter
+  and JetBrains Mono; centred layout; reworked for phones.
+- **Fight settings** in the UI, CLI and API: top-k, top-p, repeat penalty, context size, reasoning,
+  mode, plus temperature, seed and max tokens; remembered between fights. Fights of up to 6 models.
+- **Models page**: download Ollama models with live progress, delete them after confirmation.
+- **English packs**: `python-code`, `json-extraction`, `summary`, `tool-calling`; packs accept
+  English keys (`title`, `tasks`, `grader`, `criteria`…).
+- **Documentation site** (`site/`, served at `/docs/`): presentation, demo video, tour of the app,
+  every command with examples, settings, packs, API, privacy, FAQ. The community collector serves it
+  as its home page and moves the leaderboard to `/leaderboard`.
+- Share cards follow the current theme.
+
+
 ## 1.0.0 — 2026-11-23
 
-Première version complète de Colisée, l'arène des modèles locaux.
+First complete version (notes in French).
 
 - **Moteurs** : Ollama et toute API compatible OpenAI (LM Studio, llama.cpp server, vLLM), découverte
   automatique, streaming unifié (contenu et réflexion), Ollama de l'hôte trouvé seul depuis Docker.

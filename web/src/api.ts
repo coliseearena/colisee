@@ -80,6 +80,7 @@ export interface RevealItem {
 
 export interface PackSummary {
   id: string;
+  lang: string;
   titre: string;
   description: string;
   categorie: string;
@@ -134,7 +135,16 @@ export interface Fight {
   status: string;
   mode: string | null;
   mode_reason: string | null;
-  options: { temperature: number; seed: number; max_tokens: number; think: boolean | null };
+  options: {
+    temperature: number;
+    seed: number;
+    max_tokens: number;
+    think: boolean | null;
+    top_k?: number | null;
+    top_p?: number | null;
+    repeat_penalty?: number | null;
+    num_ctx?: number | null;
+  };
   entries: Entry[];
   machine?: MachineProfile | null;
   created_at: number;
@@ -178,13 +188,22 @@ export interface Duel {
   created_at: number;
 }
 
-export const CATEGORIES: { id: string; label: string }[] = [
-  { id: "general", label: "Général" },
-  { id: "code", label: "Code" },
-  { id: "resume", label: "Résumé" },
-  { id: "francais", label: "Français" },
-  { id: "outils", label: "Outils" },
-];
+
+export interface Backend {
+  name: string;
+  kind: string;
+  url: string;
+  online: boolean;
+  models?: ModelInfo[];
+}
+
+export interface LibraryModel {
+  tag: string;
+  params_b: number;
+  active_b?: number;
+  quant: string;
+  usages: string[];
+}
 
 export interface ModelInfo {
   ref: string;
@@ -193,6 +212,16 @@ export interface ModelInfo {
   parameter_size: string | null;
   quantization: string | null;
   size_bytes: number | null;
+  family?: string | null;
+}
+
+import { currentLang } from "./i18n";
+
+/** fetch + language header (English by default, French when the toggle says so). */
+export function req(url: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set("X-Colisee-Lang", currentLang());
+  return fetch(url, { ...init, headers });
 }
 
 async function json<T>(r: Response): Promise<T> {
@@ -211,53 +240,62 @@ export interface Version {
 
 let versionCache: Promise<Version> | null = null;
 export function getVersion(): Promise<Version> {
-  versionCache ??= fetch("/v1/version").then((r) => r.json() as Promise<Version>);
+  versionCache ??= req("/v1/version").then((r) => r.json() as Promise<Version>);
   return versionCache;
 }
 
 export function machineLine(m?: MachineProfile | null): string {
   if (!m) return "";
-  const gpu = m.dedicated_gpu ? `${gb(m.vram_total)} VRAM` : "sans GPU dédié";
+  const fr = currentLang() === "fr";
+  const gpu = m.dedicated_gpu ? `${gb(m.vram_total)} VRAM` : fr ? "sans GPU dédié" : "no dedicated GPU";
   return `${m.cpu.replace(/ with .*$/, "")} · ${gb(m.ram_total)} RAM · ${gpu}`;
 }
 
 export const api = {
-  models: () => fetch("/v1/models").then((r) => json<{ models: ModelInfo[] }>(r)),
-  machine: () => fetch("/v1/machine").then((r) => json<MachineProfile>(r)),
-  fights: () => fetch("/v1/fights?limit=12").then((r) => json<FightSummary[]>(r)),
-  fight: (id: string) => fetch(`/v1/fights/${id}?timeline=true`).then((r) => json<Fight>(r)),
+  models: () => req("/v1/models").then((r) => json<{ models: ModelInfo[] }>(r)),
+  machine: () => req("/v1/machine").then((r) => json<MachineProfile>(r)),
+  backends: () => req("/v1/models").then((r) => json<{ backends: Backend[]; models: ModelInfo[] }>(r)),
+  library: () => req("/v1/models/library").then((r) => json<LibraryModel[]>(r)),
+  deleteModel: (backend: string, name: string) =>
+    req("/v1/models/delete", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ backend, name, confirm: true }),
+    }).then((r) => json<{ deleted: string }>(r)),
+  fights: () => req("/v1/fights?limit=12").then((r) => json<FightSummary[]>(r)),
+  fight: (id: string) => req(`/v1/fights/${id}?timeline=true`).then((r) => json<Fight>(r)),
   create: (body: object) =>
-    fetch("/v1/fights", {
+    req("/v1/fights", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     }).then((r) => json<{ id: string }>(r)),
-  cancel: (id: string) => fetch(`/v1/fights/${id}/cancel`, { method: "POST" }),
+  cancel: (id: string) => req(`/v1/fights/${id}/cancel`, { method: "POST" }),
   vote: (id: string, body: { outcome: string; slot?: string; category: string }) =>
-    fetch(`/v1/fights/${id}/vote`, {
+    req(`/v1/fights/${id}/vote`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     }).then((r) => json<{ vote: Vote; reveal: RevealItem[] }>(r)),
-  unvote: (id: string) => fetch(`/v1/fights/${id}/vote`, { method: "DELETE" }),
+  unvote: (id: string) => req(`/v1/fights/${id}/vote`, { method: "DELETE" }),
   elo: (category: string, source: string) =>
-    fetch(`/v1/elo?category=${category}&source=${source}`).then((r) => json<{ ranking: RankRow[] }>(r)),
-  packs: () => fetch("/v1/packs").then((r) => json<{ packs: PackSummary[]; errors: string[] }>(r)),
+    req(`/v1/elo?category=${category}&source=${source}`).then((r) => json<{ ranking: RankRow[] }>(r)),
+  packs: () => req("/v1/packs").then((r) => json<{ packs: PackSummary[]; errors: string[] }>(r)),
   runPack: (id: string, models: string[]) =>
-    fetch(`/v1/packs/${id}/run`, {
+    req(`/v1/packs/${id}/run`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ models }),
     }).then((r) => json<{ id: string }>(r)),
-  packRuns: () => fetch("/v1/pack-runs").then((r) => json<PackRun[]>(r)),
-  packRun: (id: string) => fetch(`/v1/pack-runs/${id}`).then((r) => json<PackRun>(r)),
-  duels: (source: string) => fetch(`/v1/duels?limit=50&source=${source}`).then((r) => json<Duel[]>(r)),
+  packRuns: () => req("/v1/pack-runs").then((r) => json<PackRun[]>(r)),
+  packRun: (id: string) => req(`/v1/pack-runs/${id}`).then((r) => json<PackRun>(r)),
+  duels: (source: string) => req(`/v1/duels?limit=50&source=${source}`).then((r) => json<Duel[]>(r)),
 };
 
 export const FINAL = new Set(["termine", "annule", "erreur", "interrompu"]);
 
 export function gb(bytes: number | null | undefined): string {
-  return bytes == null ? "—" : `${(bytes / 1024 ** 3).toFixed(1)} Go`;
+  return bytes == null ? "—" : `${(bytes / 1024 ** 3).toFixed(1)} ${currentLang() === "fr" ? "Go" : "GB"}`;
 }
 
 /** Ordre d'affichage mélangé, stable pour un combat donné (graine = identifiant). */

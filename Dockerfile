@@ -11,12 +11,13 @@ RUN npm run build
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     COLISEE_DATA_DIR=/data COLISEE_WEB_DIR=/app/web COLISEE_PACKS_DIR=/app/packs \
-    COLISEE_HOST=0.0.0.0 COLISEE_PORT=8098 COLISEE_SANDBOX=local
+    COLISEE_HOST=0.0.0.0 COLISEE_PORT=8098 COLISEE_SANDBOX=local COLISEE_SITE_DIR=/app/site
 RUN useradd --create-home --uid 1000 colisee && mkdir /data && chown colisee /data
 WORKDIR /app
 COPY engine/ engine/
 RUN pip install ./engine && rm -rf engine
 COPY packs/ packs/
+COPY site/ site/
 COPY --from=web /w/dist web/
 USER colisee
 VOLUME /data

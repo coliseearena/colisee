@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Carte de résultat à partager (PNG 1200×675, format des aperçus de réseaux sociaux).
 // Dessinée dans le navigateur : podium, chiffres, profil machine, lien du projet.
 
@@ -18,19 +19,26 @@ export interface CardData {
 
 const W = 1200;
 const H = 675;
-const C = {
-  fond: "#15100c",
-  carte: "#1d1611",
-  encre: "#f0e7dd",
-  sourd: "#ab9c8e",
-  ligne: "#3a2f26",
-  brique: "#ef7a4c",
-  or: "#d8b55a",
-  argent: "#c9c3bb",
-  bronze: "#c28a5a",
-};
-const SANS = 'system-ui, -apple-system, "Segoe UI", Inter, sans-serif';
-const MONO = 'ui-monospace, "JetBrains Mono", Menlo, monospace';
+// Couleurs reprises du thème courant (clair, sombre ou personnalisé) au moment du dessin.
+const C = { fond: "", carte: "", encre: "", sourd: "", ligne: "", brique: "", or: "", argent: "", bronze: "" };
+function readTheme() {
+  const css = getComputedStyle(document.documentElement);
+  const v = (name: string, fb: string) => css.getPropertyValue(name).trim() || fb;
+  const dark = document.documentElement.dataset.theme === "dark";
+  Object.assign(C, {
+    fond: v("--c-bg", "#f6f7f9"),
+    carte: v("--c-surface", "#ffffff"),
+    encre: v("--c-fg", "#111827"),
+    sourd: v("--c-muted", "#6b7280"),
+    ligne: v("--c-line", "#e3e6eb"),
+    brique: v("--c-accent", "#c2410c"),
+    or: v("--c-gold", "#b7791f"),
+    argent: dark ? "#c9c3bb" : "#6b7280",
+    bronze: dark ? "#c28a5a" : "#9a5b2b",
+  });
+}
+const SANS = '"Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
+const MONO = '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, Menlo, monospace';
 
 function fit(ctx: CanvasRenderingContext2D, text: string, max: number): string {
   if (ctx.measureText(text).width <= max) return text;
@@ -94,6 +102,7 @@ function crown(ctx: CanvasRenderingContext2D, x: number, y: number, w: number) {
 }
 
 export function drawCard(canvas: HTMLCanvasElement, d: CardData): void {
+  readTheme();
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext("2d")!;
@@ -101,7 +110,7 @@ export function drawCard(canvas: HTMLCanvasElement, d: CardData): void {
   ctx.fillRect(0, 0, W, H);
   // halo discret derrière le podium
   const g = ctx.createRadialGradient(W * 0.5, H * 0.72, 40, W * 0.5, H * 0.72, 520);
-  g.addColorStop(0, "rgba(216,181,90,0.10)");
+  g.addColorStop(0, "rgba(216,181,90,0.12)");
   g.addColorStop(1, "rgba(216,181,90,0)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
@@ -109,12 +118,12 @@ export function drawCard(canvas: HTMLCanvasElement, d: CardData): void {
   // en-tête
   crest(ctx, 56, 44, 56);
   ctx.fillStyle = C.encre;
-  ctx.font = `900 40px ${SANS}`;
+  ctx.font = `650 40px ${SANS}`;
   ctx.textBaseline = "alphabetic";
   ctx.fillText("Colisée", 128, 82);
   ctx.fillStyle = C.brique;
   ctx.font = `600 18px ${SANS}`;
-  ctx.fillText("L'arène des modèles locaux", 130, 106);
+  ctx.fillText(tr("The arena for local models", "L'arène des modèles locaux"), 130, 106);
   ctx.textAlign = "right";
   ctx.fillStyle = C.sourd;
   ctx.font = `500 15px ${MONO}`;
@@ -160,12 +169,12 @@ export function drawCard(canvas: HTMLCanvasElement, d: CardData): void {
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = medal[ri];
-    ctx.font = `900 34px ${SANS}`;
+    ctx.font = `700 34px ${SANS}`;
     ctx.fillText(`${ri + 1}`, x + 20, base - h + 46);
     ctx.fillStyle = C.encre;
     ctx.fillText(fitFont(ctx, r.name, colW - 74, 24, "800", SANS), x + 58, base - h + 44);
     ctx.fillStyle = medal[ri];
-    ctx.font = `800 30px ${MONO}`;
+    ctx.font = `700 30px ${MONO}`;
     if (h >= 110) ctx.fillText(fit(ctx, r.main, colW - 40), x + 20, base - h + 92);
     ctx.fillStyle = C.sourd;
     ctx.font = `500 15px ${MONO}`;
@@ -176,7 +185,7 @@ export function drawCard(canvas: HTMLCanvasElement, d: CardData): void {
     ctx.fillStyle = C.sourd;
     ctx.font = `500 15px ${MONO}`;
     ctx.textAlign = "center";
-    ctx.fillText(fit(ctx, `4e ${d.podium[3].name} · ${d.podium[3].main}`, 600), W / 2, base + 28);
+    ctx.fillText(fit(ctx, `${tr("4th", "4e")} ${d.podium[3].name} · ${d.podium[3].main}`, 600), W / 2, base + 28);
     ctx.textAlign = "left";
   }
 
