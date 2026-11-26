@@ -2,7 +2,7 @@
 
 Pré-requis avant de poster : dépôt public (GitHub), image publiée (registre), domaine choisi
 (`COLISEE_LINK` sur les cartes), GIF de 15 s en tête du README (`~/.local/share/colisee/demo/`),
-page publique joignable (https://colisee.guardianiq.cloud).
+page publique joignable (https://colisee.dev).
 
 ## Show HN
 

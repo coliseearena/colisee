@@ -33,7 +33,7 @@ from colisee_engine.elo import params_billions
 from colisee_engine.hardware import data_dir
 
 FORMAT = "colisee-communaute/1"
-DEFAULT_URL = "https://colisee.guardianiq.cloud"
+DEFAULT_URL = "https://colisee.dev"
 GB = 1024**3
 
 

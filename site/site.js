@@ -1,7 +1,7 @@
 // Langue, thème, boutons « copier », section courante dans la barre latérale.
 (function () {
   var root = document.documentElement;
-  var PUBLIC = "https://colisee.guardianiq.cloud";
+  var PUBLIC = "https://colisee.dev";
 
   function setLang(l) {
     root.dataset.lang = l; root.lang = l; localStorage.setItem("colisee.lang", l);

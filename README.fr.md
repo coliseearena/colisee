@@ -161,7 +161,7 @@ Colisée au score d'abord, à la vitesse ensuite.
 Page **Conseil** → « Partager anonymement mes résultats » (ou `colisee partager`, puis
 `--envoyer`) : tu vois exactement ce qui part (machine en grandes lignes, débits, scores aux packs ;
 jamais prompts, réponses ni votes), et rien ne part sans ton accord. Le classement public par GPU et
-par RAM : https://colisee.guardianiq.cloud. Le collecteur est inclus : `colisee communaute`.
+par RAM : https://colisee.dev. Le collecteur est inclus : `colisee communaute`.
 
 ## Vote à l'aveugle et classement
 
