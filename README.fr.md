@@ -2,7 +2,7 @@
 
 > Version française. [English](README.md) · Documentation complète : `site/index.html`, servie sur `/docs/`.
 
-**L'arène des modèles locaux.** Tu lances une tâche, jusqu'à 4 modèles s'affrontent en direct sur
+**L'arène des modèles locaux.** Tu lances une tâche, jusqu'à 6 modèles s'affrontent en direct sur
 ta machine, tu votes à l'aveugle, et Colisée te dit lequel garder pour quoi.
 
 ## Manifeste
@@ -104,7 +104,7 @@ API : `POST /v1/fights`, `GET /v1/fights[/{id}]`, `GET /v1/fights/{id}/events` (
 
 ## L'arène (interface web)
 
-`colisee serve --web web/dist` puis http://127.0.0.1:8098 : choisir 2 à 4 modèles, lancer.
+`colisee serve --web web/dist` puis http://127.0.0.1:8098 : choisir 2 à 6 modèles, lancer.
 
 - **Direct** : chaque colonne écrit en streaming ; jauges tok/s, mémoire du modèle (VRAM avec GPU
   dédié, sinon RAM) et chrono.

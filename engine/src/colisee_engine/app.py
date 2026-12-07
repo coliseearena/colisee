@@ -250,7 +250,8 @@ def create_app(
         return {
             "name": "colisee",
             "version": __version__,
-            "link": os.environ.get("COLISEE_LINK", ""),  # lien du projet sur les cartes
+            # lien du projet sur les cartes
+            "link": os.environ.get("COLISEE_LINK", "https://colisee.dev"),
             "demo": os.environ.get("COLISEE_DEMO") == "1",
         }
 

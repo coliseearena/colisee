@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.1 — 2026-12-07
+
+- **Community leaderboard on colisee.dev**: results are sent to `https://colisee.dev` by default
+  (`/leaderboard` for the page, `/api/v1/*` for the API); the old `colisee.guardianiq.cloud`
+  address is gone.
+- The documentation site (`site/`) is actually shipped: the v1.1.0 tag missed it because of an
+  inherited `.gitignore` rule.
+- Share cards link to `https://colisee.dev` by default (`COLISEE_LINK` overrides it, empty hides it).
+- Docs and READMEs say "up to 6 models" everywhere (fights already allowed 6 since 1.1.0).
+
 ## 1.1.0 — 2026-11-24
 
 - **English first**, French on demand: web UI toggle (EN/FR), `COLISEE_LANG=fr` for the CLI,

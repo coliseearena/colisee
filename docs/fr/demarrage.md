@@ -29,7 +29,7 @@ Ollama ailleurs ? `OLLAMA_HOST=192.168.1.10:11434`. Plusieurs moteurs ?
 
 ## 2. Premier combat (2 minutes)
 
-1. Sur l'accueil, choisis 2 à 4 modèles, garde l'épreuve proposée, **Lancer le combat**.
+1. Sur l'accueil, choisis 2 à 6 modèles, garde l'épreuve proposée, **Lancer le combat**.
 2. Regarde la course. À la fin, vote à l'aveugle… ou **Laisser Colisée choisir** (le plus rapide).
 3. **Télécharger la carte** : une image 1200×675 prête à partager (podium, chiffres, machine).
 

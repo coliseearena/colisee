@@ -1,15 +1,26 @@
 # Lancement — brouillons (à publier par l'auteur, une fois le dépôt public)
 
-Pré-requis avant de poster : dépôt public (GitHub), image publiée (registre), domaine choisi
-(`COLISEE_LINK` sur les cartes), GIF de 15 s en tête du README (`~/.local/share/colisee/demo/`),
-page publique joignable (https://colisee.dev).
+Pré-requis avant de poster (état au 2026-12-07) :
+
+- [x] Domaine : https://colisee.dev (docs) et https://colisee.dev/leaderboard (classement), en ligne
+- [x] Version : v1.1.1 (tag sur Gitea, image locale `colisee:1.1.1`)
+- [ ] **Dépôt public** (GitHub) : décision de l'auteur, le code est privé pour l'instant
+- [ ] **Image publiée** sur un registre public (ex. `ghcr.io/<compte>/colisee`) :
+      `docker tag colisee:1.1.1 ghcr.io/<compte>/colisee:1.1.1 && docker tag colisee:1.1.1 ghcr.io/<compte>/colisee:latest`
+      puis `docker push` des deux tags ; mettre ensuite à jour le `docker run` du README et de `site/`
+- [ ] **GIF de 15 s** en tête du README, tiré de `site/assets/demo-arena.webm` (ffmpeg à installer)
+- [x] Lien des cartes partagées : `https://colisee.dev` par défaut (`COLISEE_LINK` pour changer)
+
+Ordre conseillé : Show HN un mardi ou mercredi vers 15 h (heure de Paris), r/LocalLLaMA le
+lendemain, r/selfhosted le week-end, LinkedIn quand les premiers retours sont arrivés. Répondre à
+tout dans les 2 premières heures. Objectif de l'étape 10 : au moins 20 résultats communautaires.
 
 ## Show HN
 
 **Titre** : Show HN: Colisée – Watch your local LLMs race side by side, then pick one with data
 
 Colisée is a self-hosted arena for local models (Ollama, LM Studio, llama.cpp, vLLM). You give a
-task, up to 4 models answer it on your own machine, and you watch them write side by side with live
+task, up to 6 models answer it on your own machine, and you watch them write side by side with live
 tok/s and memory gauges. Then either vote blind (names hidden, order shuffled) or let Colisée pick
 the fastest.
 
