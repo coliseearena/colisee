@@ -4,10 +4,9 @@ Pré-requis avant de poster (état au 2026-12-07) :
 
 - [x] Domaine : https://colisee.dev (docs) et https://colisee.dev/leaderboard (classement), en ligne
 - [x] Version : v1.1.1 (tag sur Gitea, image locale `colisee:1.1.1`)
-- [ ] **Dépôt public** (GitHub) : décision de l'auteur, le code est privé pour l'instant
-- [ ] **Image publiée** sur un registre public (ex. `ghcr.io/<compte>/colisee`) :
-      `docker tag colisee:1.1.1 ghcr.io/<compte>/colisee:1.1.1 && docker tag colisee:1.1.1 ghcr.io/<compte>/colisee:latest`
-      puis `docker push` des deux tags ; mettre ensuite à jour le `docker run` du README et de `site/`
+- [x] **Dépôt public** : https://github.com/coliseearena/colisee
+- [x] **Image publiée** : `ghcr.io/coliseearena/colisee` (GitHub Action `release.yml` à chaque tag `v*`,
+      amd64 + arm64) ; README et `site/` utilisent cette image
 - [ ] **GIF de 15 s** en tête du README, tiré de `site/assets/demo-arena.webm` (ffmpeg à installer)
 - [x] Lien des cartes partagées : `https://colisee.dev` par défaut (`COLISEE_LINK` pour changer)
 

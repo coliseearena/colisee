@@ -2,17 +2,16 @@
 
 **The arena for local models.** Give a task to 2 to 6 local models and watch them race side by side
 on your own machine. Real tests grade the answers, you can vote blind, and Colisée tells you which
-model to keep for what — with the numbers to back it. 100 % local. [Français](README.fr.md)
+model to keep for what — with the numbers to back it. 100 % local. [Français](README.fr.md) · [colisee.dev](https://colisee.dev)
 
 ![Colisée arena](site/assets/arena-reveal-en.png)
 
 ```bash
-docker build -t colisee .
-docker run -d --name colisee --network host -v colisee:/data colisee   # → http://127.0.0.1:8098
+docker run -d --name colisee --network host -v colisee:/data ghcr.io/coliseearena/colisee   # → http://127.0.0.1:8098
 ```
 
 Colisée finds your Ollama on its own (LM Studio, llama.cpp server and vLLM work too). No engine yet?
-`docker run --rm -p 8098:8098 -e COLISEE_DEMO=1 colisee` opens a demo with real recorded fights.
+`docker run --rm -p 8098:8098 -e COLISEE_DEMO=1 ghcr.io/coliseearena/colisee` opens a demo with real recorded fights.
 
 **Full documentation** — presentation, tour of the app, every terminal command with examples,
 settings, test packs, API, privacy: [`site/index.html`](site/index.html), served by every instance

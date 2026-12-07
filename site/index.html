@@ -34,6 +34,7 @@
     <a href="#packs">Packs</a>
     <a href="#api">API</a>
     <a href="leaderboard"><span lang="en">Leaderboard</span><span lang="fr">Classement</span></a>
+    <a href="https://github.com/coliseearena/colisee">GitHub</a>
   </nav>
   <div class="tools">
     <div class="seg" role="group" aria-label="Language">
@@ -58,7 +59,7 @@
       <a class="btn" href="#app"><span lang="en">Tour the app</span><span lang="fr">Visiter l'application</span></a>
       <a class="btn" href="leaderboard"><span lang="en">Community leaderboard</span><span lang="fr">Classement communautaire</span></a>
     </div>
-    <pre class="install"><span class="p">$ </span>docker run -d --name colisee --network host -v colisee:/data colisee
+    <pre class="install"><span class="p">$ </span>docker run -d --name colisee --network host -v colisee:/data ghcr.io/coliseearena/colisee
 <span class="c"># → http://127.0.0.1:8098 — finds your Ollama on its own</span></pre>
   </div>
   <div>
@@ -115,11 +116,10 @@
   <p lang="fr">Il te faut un moteur local qui tourne déjà — <a href="https://ollama.com">Ollama</a> est le plus simple — et au moins deux modèles (<code>ollama pull qwen3.5:4b</code>…). Pas encore de moteur ? Essaie le mode démo ci-dessous.</p>
 
   <h3>Docker — Linux</h3>
-  <pre><span class="p">$ </span>docker build -t colisee .        <span class="c"># from the repository, until the image is published</span>
-<span class="p">$ </span>docker run -d --name colisee --network host -v colisee:/data colisee
+  <pre><span class="p">$ </span>docker run -d --name colisee --network host -v colisee:/data ghcr.io/coliseearena/colisee
 <span class="c"># open http://127.0.0.1:8098</span></pre>
   <h3>Docker Desktop — macOS, Windows</h3>
-  <pre><span class="p">$ </span>docker run -d --name colisee -p 8098:8098 -v colisee:/data colisee</pre>
+  <pre><span class="p">$ </span>docker run -d --name colisee -p 8098:8098 -v colisee:/data ghcr.io/coliseearena/colisee</pre>
   <p lang="en">Colisée finds the host's Ollama on its own (<code>127.0.0.1</code>, then <code>host.docker.internal</code>, then the Docker bridge gateway).</p>
   <p lang="fr">Colisée trouve tout seul l'Ollama de l'hôte (<code>127.0.0.1</code>, puis <code>host.docker.internal</code>, puis la passerelle du pont Docker).</p>
   <h3 lang="en">Without Docker (Python 3.12)</h3><h3 lang="fr">Sans Docker (Python 3.12)</h3>
@@ -127,7 +127,7 @@
 <span class="p">$ </span>(cd web &amp;&amp; npm ci &amp;&amp; npm run build)
 <span class="p">$ </span>.venv/bin/colisee serve --web web/dist</pre>
   <h3 lang="en">Demo mode — no engine needed</h3><h3 lang="fr">Mode démo — sans moteur</h3>
-  <pre><span class="p">$ </span>docker run --rm -p 8098:8098 -e COLISEE_DEMO=1 colisee
+  <pre><span class="p">$ </span>docker run --rm -p 8098:8098 -e COLISEE_DEMO=1 ghcr.io/coliseearena/colisee
 <span class="c"># or: colisee serve --demo</span></pre>
   <p lang="en">Real fights recorded on a laptop, to replay, vote and share — nothing is saved.</p>
   <p lang="fr">De vrais combats enregistrés sur un portable, à rejouer, voter et partager — rien n'est conservé.</p>
@@ -402,6 +402,7 @@ tasks:
 
 <footer class="site"><div class="in">
   <span>Colisée v1.1 · Apache-2.0</span>
+  <a href="https://github.com/coliseearena/colisee"><span lang="en">Source on GitHub</span><span lang="fr">Code sur GitHub</span></a>
   <a href="leaderboard"><span lang="en">Community leaderboard</span><span lang="fr">Classement communautaire</span></a>
   <a href="#start"><span lang="en">Get started</span><span lang="fr">Démarrer</span></a>
   <span lang="en">Built and measured on a Ryzen 7 6800H, 32 GB, no GPU.</span><span lang="fr">Construit et mesuré sur un Ryzen 7 6800H, 32 Go, sans GPU.</span>

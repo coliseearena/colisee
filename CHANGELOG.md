@@ -8,6 +8,8 @@
 - The documentation site (`site/`) is actually shipped: the v1.1.0 tag missed it because of an
   inherited `.gitignore` rule.
 - Share cards link to `https://colisee.dev` by default (`COLISEE_LINK` overrides it, empty hides it).
+- Published image: `ghcr.io/coliseearena/colisee` (amd64 + arm64), built by GitHub Actions on every tag;
+  the source is public at https://github.com/coliseearena/colisee.
 - Docs and READMEs say "up to 6 models" everywhere (fights already allowed 6 since 1.1.0).
 
 ## 1.1.0 — 2026-11-24

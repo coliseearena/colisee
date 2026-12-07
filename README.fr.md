@@ -35,8 +35,7 @@ bench-loop mesure et classe. Colisée te fait **regarder** le combat et te donne
 ## Installer en une commande
 
 ```bash
-docker build -t colisee .
-docker run -d --name colisee --network host -v colisee:/data colisee   # → http://127.0.0.1:8098
+docker run -d --name colisee --network host -v colisee:/data ghcr.io/coliseearena/colisee   # → http://127.0.0.1:8098
 ```
 
 Colisée trouve tout seul l'Ollama de la machine. Pas de moteur ? `-e COLISEE_DEMO=1` ouvre le mode

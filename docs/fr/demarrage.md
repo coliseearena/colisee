@@ -8,12 +8,11 @@ server, vLLM. Et au moins deux modèles installés (`ollama pull qwen3.5:4b`, �
 **Docker, Linux** (Ollama sur la même machine, trouvé tout seul) :
 
 ```bash
-docker build -t colisee .          # tant que l'image n'est pas publiée
-docker run -d --name colisee --network host -v colisee:/data colisee
+docker run -d --name colisee --network host -v colisee:/data ghcr.io/coliseearena/colisee
 # → http://127.0.0.1:8098
 ```
 
-**Docker Desktop (Mac, Windows)** : `docker run -d --name colisee -p 8098:8098 -v colisee:/data colisee`.
+**Docker Desktop (Mac, Windows)** : `docker run -d --name colisee -p 8098:8098 -v colisee:/data ghcr.io/coliseearena/colisee`.
 Colisée trouve l'Ollama de l'hôte via `host.docker.internal`.
 
 **Sans Docker** (Python 3.12) :
@@ -42,7 +41,7 @@ Ollama ailleurs ? `OLLAMA_HOST=192.168.1.10:11434`. Plusieurs moteurs ?
 
 ## Sans moteur : le mode démo
 
-`docker run --rm -p 8098:8098 -e COLISEE_DEMO=1 colisee` (ou `colisee serve --demo`) : de vrais
+`docker run --rm -p 8098:8098 -e COLISEE_DEMO=1 ghcr.io/coliseearena/colisee` (ou `colisee serve --demo`) : de vrais
 combats enregistrés sur un Ryzen 7 6800H, à rejouer, voter, et partager.
 
 ## Variables utiles
