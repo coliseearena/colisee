@@ -7,7 +7,7 @@ Pré-requis avant de poster (état au 2026-12-07) :
 - [x] **Dépôt public** : https://github.com/coliseearena/colisee
 - [x] **Image publiée** : `ghcr.io/coliseearena/colisee` (GitHub Action `release.yml` à chaque tag `v*`,
       amd64 + arm64) ; README et `site/` utilisent cette image
-- [ ] **GIF de 15 s** en tête du README, tiré de `site/assets/demo-arena.webm` (ffmpeg à installer)
+- [x] **GIF** en tête des README : `site/assets/arena.gif` (8,6 s, 960 px, tiré de `demo-arena.webm`)
 - [x] Lien des cartes partagées : `https://colisee.dev` par défaut (`COLISEE_LINK` pour changer)
 
 Ordre conseillé : Show HN un mardi ou mercredi vers 15 h (heure de Paris), r/LocalLLaMA le

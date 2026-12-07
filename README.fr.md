@@ -5,6 +5,8 @@
 **L'arène des modèles locaux.** Tu lances une tâche, jusqu'à 6 modèles s'affrontent en direct sur
 ta machine, tu votes à l'aveugle, et Colisée te dit lequel garder pour quoi.
 
+![Colisée : trois modèles locaux font la course sur la même tâche, noms masqués, puis le gagnant est couronné](site/assets/arena.gif)
+
 ## Manifeste
 
 1. Les classements publics mesurent du gros matériel, en pleine précision, sur des tâches qui ne sont pas les tiennes.

@@ -4,7 +4,7 @@
 on your own machine. Real tests grade the answers, you can vote blind, and Colisée tells you which
 model to keep for what — with the numbers to back it. 100 % local. [Français](README.fr.md) · [colisee.dev](https://colisee.dev)
 
-![Colisée arena](site/assets/arena-reveal-en.png)
+![Colisée: three local models race on the same task, names hidden, then the winner is crowned](site/assets/arena.gif)
 
 ```bash
 docker run -d --name colisee --network host -v colisee:/data ghcr.io/coliseearena/colisee   # → http://127.0.0.1:8098
